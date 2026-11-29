@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import AdminOperations from './AdminOperations';
 import { Shield } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import { adminService } from '../../services/admin.service';
@@ -10,6 +11,9 @@ const config = {
  permissions: ['Permission Catalog', ['permissionCode','description']],
 };
 export default function AdminDirectory({ module }) {
+ return ['staff','departments','users'].includes(module) ? <AdminOperations key={module} module={module}/> : <ReadOnlyDirectory key={module} module={module}/>;
+}
+function ReadOnlyDirectory({ module }) {
  const [rows,setRows] = useState([]);
  const [loading,setLoading] = useState(true);
  const [error,setError] = useState('');
