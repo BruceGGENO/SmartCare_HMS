@@ -161,7 +161,7 @@ public sealed class BillingService : IBillingService
 
             return rows[0];
         }
-        catch (SqlException ex) when (ex.Number is 50003 or 50004 or 50005 or 50006)
+        catch (SqlException ex) when (ex.Number is 50003 or 50004 or 50005 or 50006 or 2601 or 2627)
         {
             throw new InvalidOperationException(ex.Message.Trim());
         }

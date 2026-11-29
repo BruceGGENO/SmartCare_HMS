@@ -121,6 +121,16 @@ export default function Layout() {
       ],
     },
     {
+      label: 'Administration',
+      items: [
+        { name: 'Staff Management', path: '/admin/staff', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Departments', path: '/admin/departments', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'User Management', path: '/admin/users', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Role Management', path: '/admin/roles', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Permission Catalog', path: '/admin/permissions', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+      ],
+    },
+    {
       label: 'Clinical & Patient Care',
       items: [
         { name: 'Patients & EHR', path: '/patients', icon: UserCheck, color: 'text-blue-600 bg-blue-50' },
@@ -146,7 +156,7 @@ export default function Layout() {
         { name: 'Patient Micro-Portal', path: '/portal', icon: Smartphone, color: 'text-brand-600 bg-brand-50' },
         { name: 'Document Vault', path: '/documents', icon: FileText, color: 'text-slate-600 bg-slate-100' },
         { name: 'Security Audit Trail', path: '/audit', icon: Shield, color: 'text-orange-600 bg-orange-50' },
-        { name: 'SMS & Outbox Stubs', path: '/outbox', icon: Send, color: 'text-cyan-600 bg-cyan-50' },
+        { name: 'Doctor & Public Services', path: '/admin/public-services', icon: Send, color: 'text-cyan-600 bg-cyan-50' },
       ]
     }
   ];
@@ -182,9 +192,7 @@ export default function Layout() {
           {/* Brand Header */}
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 shrink-0">
             <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center font-bold shadow-md shadow-brand-500/25">
-                <Activity className="w-5 h-5" />
-              </div>
+              <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-10 h-10 object-contain rounded-lg bg-white shrink-0" />
               <div>
                 <div className="flex items-center gap-1">
                   <span className="font-extrabold text-slate-900 text-base tracking-tight">SmartCare</span>

@@ -13,8 +13,9 @@ export const SESSION_EXPIRED_EVENT =
 
 const PUBLIC_AUTH_ENDPOINTS = new Set([
   '/auth/login',
-  '/auth/otp/request',
-  '/auth/otp/login',
+  '/public-services/register',
+  '/public-services/doctors',
+  '/public-services/visit',
 ]);
 
 const api = axios.create({
@@ -41,7 +42,16 @@ function expireSession(token) {
 api.interceptors.request.use(config => {
   const endpoint = (config.url || '').split('?')[0];
 
-  if (PUBLIC_AUTH_ENDPOINTS.has(endpoint)) {
+  const method = (config.method || 'get').toLowerCase();
+
+  const isPublicEndpoint =
+    PUBLIC_AUTH_ENDPOINTS.has(endpoint) &&
+    (
+      endpoint !== '/public-services/doctors' ||
+      method === 'get'
+    );
+
+  if (isPublicEndpoint) {
     delete config.headers.Authorization;
     return config;
   }

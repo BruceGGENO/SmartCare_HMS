@@ -8,7 +8,7 @@ export default function Documents() {
   const [loading, setLoading] = useState(false);
   const [file, setFile] = useState(null);
   const [entityType, setEntityType] = useState('Patient');
-  const [entityId, setEntityId] = useState('1');
+  const [entityId, setEntityId] = useState('');
   const [uploading, setUploading] = useState(false);
   const { hasPermission } = useAuth();
 
@@ -23,7 +23,7 @@ export default function Documents() {
     formData.append('entityId', entityId);
 
     try {
-      const res = await api.post('/documents/upload', formData, {
+      const res = await api.post('/documents', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       alert('Document securely stored!');
@@ -38,7 +38,7 @@ export default function Documents() {
 
   const handleDownload = async (docId, fileName) => {
     try {
-      const res = await api.get(`/documents/${docId}`, { responseType: 'blob' });
+      const res = await api.get(`/documents/${docId}/download`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -46,6 +46,7 @@ export default function Documents() {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      URL.revokeObjectURL(url);
     } catch (err) {
       alert('Download failed');
     }
@@ -105,7 +106,7 @@ export default function Documents() {
                 disabled={uploading || !file}
                 className="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow transition disabled:opacity-50"
               >
-                {uploading ? 'Storing Document...' : 'Upload & Encrypt'}
+                {uploading ? 'Storing Document...' : 'Upload Document'}
               </button>
             </form>
           </div>
@@ -133,7 +134,7 @@ export default function Documents() {
                     </div>
                   </div>
                   <button
-                    onClick={() => handleDownload(d.documentId, d.originalFileName)}
+                    disabled={!hasPermission('documents.read')} onClick={() => handleDownload(d.documentId, d.originalFileName)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold"
                   >
                     <Download className="w-3.5 h-3.5" />

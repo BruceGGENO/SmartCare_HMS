@@ -13,6 +13,7 @@ export default function PageLoader({
                 }`}
         >
             <div className="text-center">
+                <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-16 h-16 mx-auto mb-3 object-contain rounded-lg" />
                 <div className="w-20 h-20 mx-auto mb-5 rounded-3xl bg-brand-50 text-brand-600 flex items-center justify-center">
                     <LoadingSpinner
                         size="xl"

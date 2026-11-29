@@ -148,6 +148,7 @@ public sealed class AuthService : IAuthService
         UserName = record.Get<string>("UserName"),
         DisplayName = record.Get<string>("DisplayName"),
         IsActive = record.Get<bool>("IsActive"),
+        SessionVersion = record.Get<long>("SessionVersion"),
         FailedLoginCount = record.Get<int>("FailedLoginCount"),
         LockoutEndUtc = ReadNullableTime(record, "LockoutEndUtc"),
         PasswordHash = record.Get<string>("PasswordHash"),

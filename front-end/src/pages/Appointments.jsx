@@ -19,7 +19,7 @@ export default function Appointments() {
   const [patients, setPatients] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [form, setForm] = useState({
-    patientId: 1,
+    patientId: '',
     doctorUserId: '',
     department: 'General Outpatient',
     scheduledAtUtc: ''
@@ -77,12 +77,13 @@ export default function Appointments() {
   const handleBook = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/appointments', form);
+      if (!form.patientId || !form.doctorUserId || !form.scheduledAtUtc) throw new Error('Select patient, doctor and time');
+      await api.post('/appointments', {...form,patientId:Number(form.patientId),scheduledAtUtc:new Date(form.scheduledAtUtc).toISOString()});
       setMessage('Appointment booked successfully!');
       setShowModal(false);
       loadData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Booking failed');
+      alert(getApiErrorMessage(err, 'Booking failed'));
     }
   };
 
@@ -290,7 +291,7 @@ export default function Appointments() {
                         }
                       />
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-brand-600">{a.checkInCode}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-brand-600">{a.status === 'Booked' ? a.checkInCode : '—'}</td>
                     <td className="py-3.5 px-4 text-right space-x-2">
                       {a.status === 'Booked' && hasPermission('appointments.checkin') && (
                         <button
@@ -407,7 +408,7 @@ export default function Appointments() {
                   {patients.map(p => (
                     <option key={p.patientId} value={p.patientId}>{p.fullName} ({p.mrn})</option>
                   ))}
-                  {patients.length === 0 && <option value={1}>Eric Mugabe (MRN-2026-0012)</option>}
+                  <option value="">Select patient</option>
                 </select>
               </div>
 

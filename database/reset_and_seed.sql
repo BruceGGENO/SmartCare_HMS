@@ -6,6 +6,9 @@
 --
 -- Or use Reset-Database.ps1 (recommended on Windows).
 
+:ON ERROR EXIT
+IF OBJECT_ID(N'dbo.SchemaMigration',N'U') IS NOT NULL THROW 51201, 'Already initialized; apply numbered migrations individually.', 1;
+GO
 SET NOCOUNT ON;
 PRINT N'=== SmartCare HMS reset_and_seed starting ===';
 GO
@@ -24,6 +27,12 @@ GO
 :r .\scripts\075_mukunzi_discharge.sql
 :r .\scripts\080_mukunzi_waiting.sql
 :r .\scripts\085_mukunzi_forecast.sql
+:r .\scripts\090_admin_foundation.sql
+:r .\scripts\095_admin_operations.sql
+:r .\scripts\100_session_version.sql
+:r .\scripts\110_finance_pharmacy_integrity.sql
+:r .\scripts\120_reporting_forecast.sql
+:r .\scripts\130_public_services.sql
 
 PRINT N'=== SmartCare HMS reset_and_seed finished ===';
 PRINT N'Next: set ConnectionStrings:DefaultConnection and run the API (demo users/data seed on startup).';

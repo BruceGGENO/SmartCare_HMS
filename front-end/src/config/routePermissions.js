@@ -6,6 +6,11 @@ import { hasPermission } from '../utils/permissions';
 import { canAccessDashboard } from './dashboard.config';
 
 export const ROUTE_PERMISSIONS = Object.freeze({
+    '/admin/staff': PERMISSIONS.STAFF_READ,
+    '/admin/departments': PERMISSIONS.DEPARTMENTS_READ,
+    '/admin/users': PERMISSIONS.USERS_READ,
+    '/admin/roles': PERMISSIONS.ROLES_READ,
+    '/admin/permissions': PERMISSIONS.PERMISSIONS_READ,
     '/patients': PERMISSIONS.PATIENTS_READ,
     '/appointments': PERMISSIONS.APPOINTMENTS_READ,
     '/waiting-room': PERMISSIONS.WAITING_READ,
@@ -19,7 +24,7 @@ export const ROUTE_PERMISSIONS = Object.freeze({
     '/portal': PERMISSIONS.PORTAL_APPOINTMENTS_READ,
     '/documents': PERMISSIONS.DOCUMENTS_READ,
     '/audit': PERMISSIONS.AUDIT_READ,
-    '/outbox': PERMISSIONS.OUTBOX_READ,
+    '/admin/public-services': PERMISSIONS.STAFF_UPDATE,
 });
 
 export function canAccessRoute(user, path) {
@@ -51,7 +56,13 @@ export function getHomeRoute(user) {
         '/portal',
         '/documents',
         '/audit',
-        '/outbox',
+        '/admin/public-services',
+        '/admin/staff',
+        '/admin/departments',
+        '/admin/users',
+        '/admin/roles',
+        '/admin/permissions',
+
     ];
 
     return preferredRoutes.find(

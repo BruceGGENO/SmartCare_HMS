@@ -15,7 +15,7 @@ public sealed class PaymentGatewayStub : IPaymentGateway
 
         await Task.Delay(150, cancellationToken);
 
-        var reference = $"TXN-{Random.Shared.Next(100000, 999999)}";
+        var reference = $"DEMO-{Guid.NewGuid():N}";
         var phonePart = string.IsNullOrWhiteSpace(phoneNumber) ? string.Empty : $" (Phone: {phoneNumber})";
 
         return PaymentResult.Success(

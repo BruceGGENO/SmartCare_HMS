@@ -36,11 +36,19 @@ import Occupancy from './pages/Occupancy';
 import Portal from './pages/Portal';
 import Documents from './pages/Documents';
 import Audit from './pages/Audit';
-import Outbox from './pages/Outbox';
+import PublicServices from './pages/PublicServices';
 import AccessDenied from './pages/AccessDenied';
 import Dashboard from './pages/Dashboard';
 
+import AdminDirectory from './pages/admin/AdminDirectory';
+
 const protectedPages = [
+  { path: '/admin/staff', Component: () => <AdminDirectory module="staff" /> },
+  { path: '/admin/departments', Component: () => <AdminDirectory module="departments" /> },
+  { path: '/admin/users', Component: () => <AdminDirectory module="users" /> },
+  { path: '/admin/roles', Component: () => <AdminDirectory module="roles" /> },
+  { path: '/admin/permissions', Component: () => <AdminDirectory module="permissions" /> },
+
   { path: '/patients', Component: Patients },
   { path: '/appointments', Component: Appointments },
   { path: '/beds', Component: Beds },
@@ -54,7 +62,7 @@ const protectedPages = [
   { path: '/portal', Component: Portal },
   { path: '/documents', Component: Documents },
   { path: '/audit', Component: Audit },
-  { path: '/outbox', Component: Outbox },
+  { path: '/admin/public-services', Component: () => <PublicServices mode="manage" /> },
 ];
 
 
@@ -82,6 +90,8 @@ export default function App() {
 
           {/* Public pages */}
           <Route path="/" element={<Home />} />
+<Route path="/register" element={<PublicServices mode="register"/>}/>
+<Route path="/public-booking" element={<PublicServices mode="book"/>}/>
 
           <Route
             path="/login"
