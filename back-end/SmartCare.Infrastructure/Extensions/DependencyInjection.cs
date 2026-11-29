@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IForecastService, ForecastService>();
         services.AddScoped<IAuditLogger, AuditLogger>();
 
+        services.AddScoped<SmartCare.Application.Administration.IAdminService, SmartCare.Infrastructure.Administration.AdminService>();
         return services;
     }
 }
