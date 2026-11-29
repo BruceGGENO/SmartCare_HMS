@@ -1,6 +1,9 @@
 
 import { PERMISSIONS } from './permissions';
+
 import { hasPermission } from '../utils/permissions';
+
+import { canAccessDashboard } from './dashboard.config';
 
 export const ROUTE_PERMISSIONS = Object.freeze({
     '/patients': PERMISSIONS.PATIENTS_READ,
@@ -20,13 +23,21 @@ export const ROUTE_PERMISSIONS = Object.freeze({
 });
 
 export function canAccessRoute(user, path) {
+    if (!user) return false;
+
+    if (path === '/dashboard') {
+        return canAccessDashboard(user);
+    }
+
     const permission = ROUTE_PERMISSIONS[path];
 
-    return hasPermission(user, permission);
+    return Boolean(permission) &&
+        hasPermission(user, permission);
 }
 
 export function getHomeRoute(user) {
     const preferredRoutes = [
+        '/dashboard',
         '/patients',
         '/appointments',
         '/waiting-room',

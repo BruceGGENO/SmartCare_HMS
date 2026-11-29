@@ -15,7 +15,7 @@ import {
 
 import {
   ROUTE_PERMISSIONS,
-  getHomeRoute,
+  canAccessRoute,
 } from './config/routePermissions';
 
 import ProtectedRoute from './components/ProtectedRoute';
@@ -38,6 +38,7 @@ import Documents from './pages/Documents';
 import Audit from './pages/Audit';
 import Outbox from './pages/Outbox';
 import AccessDenied from './pages/AccessDenied';
+import Dashboard from './pages/Dashboard';
 
 const protectedPages = [
   { path: '/patients', Component: Patients },
@@ -56,16 +57,22 @@ const protectedPages = [
   { path: '/outbox', Component: Outbox },
 ];
 
-function DashboardRedirect() {
+
+function DashboardRoute() {
   const { user } = useAuth();
 
-  return (
-    <Navigate
-      to={getHomeRoute(user)}
-      replace
-    />
-  );
+  if (!canAccessRoute(user, '/dashboard')) {
+    return (
+      <Navigate
+        to="/access-denied"
+        replace
+      />
+    );
+  }
+
+  return <Dashboard />;
 }
+
 
 export default function App() {
   return (
@@ -92,7 +99,7 @@ export default function App() {
 
             <Route
               path="/dashboard"
-              element={<DashboardRedirect />}
+              element={<DashboardRoute />}
             />
 
             <Route
