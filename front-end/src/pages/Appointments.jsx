@@ -2,6 +2,15 @@ import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { useAuth } from '../services/AuthContext';
 import { Calendar, User, Clock, CheckCircle, XCircle, Plus } from 'lucide-react';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import EmptyState from '../components/ui/EmptyState';
+import ErrorState from '../components/ui/ErrorState';
+import StatusBadge from '../components/ui/StatusBadge';
+
+import { useToast } from '../contexts/ToastProvider';
+import { getApiErrorMessage } from '../utils/apiError';
+import { formatDateTime } from '../utils/formatters';
 
 export default function Appointments() {
   const [appointments, setAppointments] = useState([]);
@@ -18,12 +27,26 @@ export default function Appointments() {
   const [message, setMessage] = useState('');
   const { hasPermission } = useAuth();
 
+  const [appointmentToCancel, setAppointmentToCancel] =
+    useState(null);
+
+  const [cancelReason, setCancelReason] = useState('');
+
+  const [cancelling, setCancelling] = useState(false);
+
+  const [cancelError, setCancelError] = useState('');
+
+  const [loadError, setLoadError] = useState('');
+
+  const toast = useToast();
+
   const loadData = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const res = await api.get('/appointments');
       setAppointments(res.data || []);
-      
+
       if (hasPermission('appointments.patients.read')) {
         const pRes = await api.get('/appointments/patients');
         setPatients(pRes.data || []);
@@ -36,7 +59,12 @@ export default function Appointments() {
         }
       }
     } catch (err) {
-      console.error(err);
+      setLoadError(
+        getApiErrorMessage(
+          err,
+          'Unable to retrieve appointments.'
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -58,14 +86,66 @@ export default function Appointments() {
     }
   };
 
-  const handleCancel = async (id) => {
-    const reason = prompt('Reason for cancellation:');
-    if (!reason) return;
+  const handleCancel = (appointment) => {
+    setAppointmentToCancel(appointment);
+    setCancelReason('');
+    setCancelError('');
+  };
+
+  const closeCancelDialog = () => {
+    if (cancelling) return;
+
+    setAppointmentToCancel(null);
+    setCancelReason('');
+    setCancelError('');
+  };
+
+  const confirmCancellation = async () => {
+    if (
+      cancelling ||
+      !appointmentToCancel ||
+      !cancelReason.trim() ||
+      !hasPermission('appointments.cancel')
+    ) {
+      return;
+    }
+
+    const id = appointmentToCancel.id;
+
+    if (!Number.isInteger(id) || id <= 0) {
+      setCancelError('Invalid appointment identifier.');
+      return;
+    }
+
+    setCancelling(true);
+    setCancelError('');
+
     try {
-      await api.post(`/appointments/${id}/cancel`, { reason });
-      loadData();
+      await api.post(
+        `/appointments/${id}/cancel`,
+        {
+          reason: cancelReason.trim(),
+        }
+      );
+
+      setAppointmentToCancel(null);
+      setCancelReason('');
+
+      toast.success(
+        'Appointment cancelled successfully.'
+      );
+
+      await loadData();
+
     } catch (err) {
-      alert(err.response?.data?.message || 'Cancel failed');
+      setCancelError(
+        getApiErrorMessage(
+          err,
+          'Unable to cancel the appointment.'
+        )
+      );
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -150,15 +230,26 @@ export default function Appointments() {
         </div>
 
         {loading ? (
-          <div className="p-12 text-center text-slate-400 text-sm">Loading appointments...</div>
-        ) : appointments.length === 0 ? (
-          <div className="p-14 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
-              <Calendar className="w-7 h-7" />
-            </div>
-            <p className="text-sm font-bold text-slate-700">No scheduled appointments found</p>
-            <p className="text-xs text-slate-400 mt-1">New bookings from the public portal or reception will appear here.</p>
+          <div className="p-12 text-center">
+            <LoadingSpinner
+              size="lg"
+              label="Loading appointments..."
+              showLabel
+              className="text-brand-600"
+            />
           </div>
+        ) : loadError ? (
+          <ErrorState
+            title="Unable to load appointments"
+            message={loadError}
+            onRetry={loadData}
+          />
+        ) : appointments.length === 0 ? (
+          <EmptyState
+            icon={Calendar}
+            title="No scheduled appointments found"
+            description="New consultations will appear here once they have been successfully booked."
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -183,16 +274,21 @@ export default function Appointments() {
                     <td className="py-3.5 px-4 font-medium text-slate-700">{a.doctorName}</td>
                     <td className="py-3.5 px-4 text-slate-600">{a.department}</td>
                     <td className="py-3.5 px-4 text-slate-600 font-mono text-xs">
-                      {new Date(a.scheduledAtUtc).toLocaleString()}
+                      {formatDateTime(a.scheduledAtUtc)}
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                        a.status === 'CheckedIn' ? 'bg-emerald-100 text-emerald-800' :
-                        a.status === 'Booked' ? 'bg-blue-100 text-blue-800' :
-                        'bg-slate-100 text-slate-700'
-                      }`}>
-                        {a.status}
-                      </span>
+                      <StatusBadge
+                        status={a.status}
+                        variant={
+                          a.status === 'CheckedIn'
+                            ? 'success'
+                            : a.status === 'Booked'
+                              ? 'info'
+                              : a.status === 'Cancelled'
+                                ? 'danger'
+                                : 'neutral'
+                        }
+                      />
                     </td>
                     <td className="py-3.5 px-4 font-mono font-bold text-brand-600">{a.checkInCode}</td>
                     <td className="py-3.5 px-4 text-right space-x-2">
@@ -206,7 +302,7 @@ export default function Appointments() {
                       )}
                       {a.status === 'Booked' && hasPermission('appointments.cancel') && (
                         <button
-                          onClick={() => handleCancel(a.id)}
+                          onClick={() => handleCancel(a)}
                           className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-xs font-medium"
                         >
                           Cancel
@@ -220,6 +316,80 @@ export default function Appointments() {
           </div>
         )}
       </div>
+
+
+      <ConfirmDialog
+        open={Boolean(appointmentToCancel)}
+        title="Cancel Appointment?"
+        message="Please confirm that you want to cancel this scheduled consultation."
+        confirmLabel="Confirm Cancellation"
+        cancelLabel="Keep Appointment"
+        variant="danger"
+        loading={cancelling}
+        confirmDisabled={!cancelReason.trim()}
+        onConfirm={confirmCancellation}
+        onCancel={closeCancelDialog}
+      >
+        {appointmentToCancel && (
+          <div className="space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <p className="text-xs font-bold uppercase text-slate-400">
+                Appointment Details
+              </p>
+
+              <p className="mt-2 text-sm font-bold text-slate-900">
+                {appointmentToCancel.patientName}
+              </p>
+
+              <p className="text-xs text-slate-600 mt-1">
+                {appointmentToCancel.department}
+              </p>
+
+              <p className="text-xs text-slate-500 mt-1">
+                {formatDateTime(
+                  appointmentToCancel.scheduledAtUtc
+                )}
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cancellation-reason"
+                className="block text-xs font-bold text-slate-700 mb-2"
+              >
+                Cancellation Reason
+                <span className="text-rose-600"> *</span>
+              </label>
+
+              <textarea
+                id="cancellation-reason"
+                value={cancelReason}
+                onChange={event =>
+                  setCancelReason(event.target.value)
+                }
+                disabled={cancelling}
+                required
+                rows={4}
+                placeholder="Enter the reason for cancellation..."
+                className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"
+              />
+
+              <p className="mt-1 text-xs text-slate-400">
+                A cancellation reason is required.
+              </p>
+            </div>
+
+            {cancelError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700"
+              >
+                {cancelError}
+              </div>
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
 
       {/* Booking Modal */}
       {showModal && (

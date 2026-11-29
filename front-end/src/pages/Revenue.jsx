@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { useAuth } from '../services/AuthContext';
+import { formatCurrency } from '../utils/formatters';
 import { PieChart, Download, Plus, CheckCircle, TrendingUp, Layers } from 'lucide-react';
 
 export default function Revenue() {
@@ -111,17 +112,17 @@ export default function Revenue() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
             <span className="text-xs uppercase font-bold text-slate-400">Total Cash Collected</span>
-            <p className="text-2xl font-black text-slate-900 mt-1">${summary.totalCashCollected.toFixed(2)}</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">{formatCurrency(summary.totalCashCollected)}</p>
             <p className="text-[11px] text-slate-500 mt-1">{summary.totalSessionsSold} prepaid sessions sold</p>
           </div>
           <div className="p-5 bg-emerald-50 rounded-2xl border border-emerald-200 shadow-sm">
             <span className="text-xs uppercase font-bold text-emerald-700">Earned (Recognized)</span>
-            <p className="text-2xl font-black text-emerald-800 mt-1">${summary.totalEarnedRevenue.toFixed(2)}</p>
+            <p className="text-2xl font-black text-emerald-800 mt-1">{formatCurrency(summary.totalEarnedRevenue)}</p>
             <p className="text-[11px] text-emerald-600 mt-1">{summary.totalSessionsConsumed} attended sessions</p>
           </div>
           <div className="p-5 bg-amber-50 rounded-2xl border border-amber-200 shadow-sm">
             <span className="text-xs uppercase font-bold text-amber-700">Deferred (Unearned)</span>
-            <p className="text-2xl font-black text-amber-800 mt-1">${summary.totalDeferredRevenue.toFixed(2)}</p>
+            <p className="text-2xl font-black text-amber-800 mt-1">{formatCurrency(summary.totalDeferredRevenue)}</p>
             <p className="text-[11px] text-amber-600 mt-1">{summary.remainingSessions} unconsumed liability</p>
           </div>
           <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm">
@@ -163,9 +164,9 @@ export default function Revenue() {
                   <td className="py-3.5 px-4 text-center">
                     <span className="font-mono text-xs font-bold text-slate-700">{p.usedSessions} / {p.totalSessions}</span>
                   </td>
-                  <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-700">${p.totalAmount.toFixed(2)}</td>
-                  <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-600">${p.earnedRevenue.toFixed(2)}</td>
-                  <td className="py-3.5 px-4 text-right font-mono font-semibold text-amber-600">${p.deferredRevenue.toFixed(2)}</td>
+                  <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-700">{formatCurrency(p.totalAmount)}</td>
+                  <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-600">{formatCurrency(p.earnedRevenue)}</td>
+                  <td className="py-3.5 px-4 text-right font-mono font-semibold text-amber-600">{formatCurrency(p.deferredRevenue)}</td>
                   <td className="py-3.5 px-4 text-right">
                     {hasPermission('revenue.manage') && p.remainingSessions > 0 ? (
                       <button
@@ -237,7 +238,7 @@ export default function Revenue() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Total Paid ($)</label>
+                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Total Paid (RWF)</label>
                   <input
                     type="number"
                     step="0.01"

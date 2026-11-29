@@ -1,81 +1,259 @@
-import React, { useState, useEffect } from 'react';
+
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
+
+import {
+  Shield,
+  RefreshCw,
+} from 'lucide-react';
+
 import api from '../services/api';
-import { useAuth } from '../services/AuthContext';
-import { Shield, Search, RefreshCw } from 'lucide-react';
+
+import { useToast } from '../contexts/ToastProvider';
+
+import LoadingSpinner from '../components/ui/LoadingSpinner';
+import EmptyState from '../components/ui/EmptyState';
+import ErrorState from '../components/ui/ErrorState';
+import StatusBadge from '../components/ui/StatusBadge';
+import PageHeader from '../components/ui/PageHeader';
+
+import { formatDateTime } from '../utils/formatters';
+
+import {
+  getApiErrorMessage,
+  isRequestCancelled,
+} from '../utils/apiError';
+
+function getOutcomeVariant(outcome) {
+  switch (String(outcome ?? '').toLowerCase()) {
+    case 'success':
+      return 'success';
+
+    case 'failed':
+    case 'failure':
+    case 'error':
+    case 'denied':
+      return 'danger';
+
+    case 'warning':
+      return 'warning';
+
+    default:
+      return 'neutral';
+  }
+}
 
 export default function Audit() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const loadData = async () => {
+  const requestRef = useRef(null);
+  const toast = useToast();
+
+  const loadData = useCallback(async (
+    showNotification = false
+  ) => {
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+
     setLoading(true);
+    setError(null);
+
     try {
-      const res = await api.get('/audit');
-      setLogs(res.data || []);
+      const response = await api.get('/audit', {
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (!Array.isArray(response.data)) {
+        throw new Error(
+          'Unexpected audit response format.'
+        );
+      }
+
+      setLogs(response.data);
+
+      if (showNotification) {
+        toast.success(
+          'Audit records refreshed successfully.'
+        );
+      }
     } catch (err) {
-      console.error(err);
+      if (
+        controller.signal.aborted ||
+        isRequestCancelled(err)
+      ) {
+        return;
+      }
+
+      const message = getApiErrorMessage(
+        err,
+        'Unable to retrieve audit records.'
+      );
+
+      setError(message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     loadData();
-  }, []);
+
+    return () => {
+      requestRef.current?.abort();
+    };
+  }, [loadData]);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Security & Clinical Audit Trail</h1>
-          <p className="text-sm text-slate-500">Immutable chronological log of all sensitive user and system events</p>
-        </div>
-        <button
-          onClick={loadData}
-          className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-semibold shadow-sm transition"
-        >
-          <RefreshCw className="w-4 h-4 text-slate-500" />
-          <span>Refresh Audit</span>
-        </button>
-      </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+      <PageHeader
+        title="Security & Clinical Audit Trail"
+        description="Chronological log of sensitive user and system events"
+        icon={Shield}
+        actions={
+          <button
+            type="button"
+            onClick={() => loadData(true)}
+            disabled={loading}
+            className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 rounded-xl text-sm font-semibold shadow-sm transition"
+          >
+            {loading ? (
+              <LoadingSpinner
+                size="sm"
+                label="Refreshing audit records"
+              />
+            ) : (
+              <RefreshCw
+                className="w-4 h-4 text-slate-500"
+                aria-hidden="true"
+              />
+            )}
+
+            <span>
+              {loading
+                ? 'Refreshing...'
+                : 'Refresh Audit'}
+            </span>
+          </button>
+        }
+      />
+
+      <div
+        aria-busy={loading}
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm"
+      >
         <div className="p-4 border-b border-slate-100 font-semibold text-sm text-slate-700">
-          Recent Security Audit Events ({logs.length})
+          Recent Security Audit Events
+          {!loading && !error && ` (${logs.length})`}
         </div>
+
         {loading ? (
-          <div className="p-12 text-center text-slate-400 text-sm">Loading security events...</div>
+          <div className="py-12 flex justify-center text-brand-600">
+            <LoadingSpinner
+              size="lg"
+              label="Loading security events..."
+              showLabel
+            />
+          </div>
+        ) : error ? (
+          <ErrorState
+            title="Unable to load audit records"
+            message={error}
+            onRetry={() => loadData(true)}
+          />
         ) : logs.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-sm">No audit logs recorded yet.</div>
+          <EmptyState
+            icon={Shield}
+            title="No audit records found"
+            description="Security and system events will appear here when they are recorded."
+            actionLabel="Refresh Audit"
+            onAction={() => loadData(true)}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
+
               <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-100">
                 <tr>
-                  <th className="py-3 px-4">Timestamp (UTC)</th>
-                  <th className="py-3 px-4">Action</th>
-                  <th className="py-3 px-4">Entity Type</th>
-                  <th className="py-3 px-4">Entity ID</th>
-                  <th className="py-3 px-4">Actor ID</th>
-                  <th className="py-3 px-4">Outcome</th>
+                  <th className="py-3 px-4">
+                    Timestamp (Kigali)
+                  </th>
+
+                  <th className="py-3 px-4">
+                    Action
+                  </th>
+
+                  <th className="py-3 px-4">
+                    Entity Type
+                  </th>
+
+                  <th className="py-3 px-4">
+                    Entity ID
+                  </th>
+
+                  <th className="py-3 px-4">
+                    Actor ID
+                  </th>
+
+                  <th className="py-3 px-4">
+                    Outcome
+                  </th>
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-slate-100 font-mono text-xs">
-                {logs.map((log) => (
-                  <tr key={log.auditLogId} className="hover:bg-slate-50/50">
-                    <td className="py-3 px-4 text-slate-500">
-                      {new Date(log.occurredAtUtc).toLocaleString()}
+                {logs.map(log => (
+                  <tr
+                    key={log.auditLogId}
+                    className="hover:bg-slate-50/50"
+                  >
+                    <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                      {formatDateTime(
+                        log.occurredAtUtc
+                      )}
                     </td>
-                    <td className="py-3 px-4 font-semibold text-brand-600">{log.action}</td>
-                    <td className="py-3 px-4 text-slate-700">{log.entityType}</td>
-                    <td className="py-3 px-4 text-slate-400 truncate max-w-[120px]">{log.entityId || '—'}</td>
-                    <td className="py-3 px-4 text-slate-500 truncate max-w-[120px]">{log.actorUserId || 'Anonymous'}</td>
+
+                    <td className="py-3 px-4 font-semibold text-brand-600">
+                      {log.action}
+                    </td>
+
+                    <td className="py-3 px-4 text-slate-700">
+                      {log.entityType}
+                    </td>
+
+                    <td
+                      title={String(log.entityId ?? '')}
+                      className="py-3 px-4 text-slate-400 truncate max-w-[120px]"
+                    >
+                      {log.entityId ?? '\u2014'}
+                    </td>
+
+                    <td
+                      title={String(log.actorUserId ?? '')}
+                      className="py-3 px-4 text-slate-500 truncate max-w-[120px]"
+                    >
+                      {log.actorUserId ?? 'Anonymous'}
+                    </td>
+
                     <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        log.outcome === 'Success' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {log.outcome}
-                      </span>
+                      <StatusBadge
+                        status={log.outcome}
+                        variant={getOutcomeVariant(
+                          log.outcome
+                        )}
+                      />
                     </td>
                   </tr>
                 ))}
