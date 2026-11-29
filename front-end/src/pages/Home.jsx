@@ -1,3 +1,4 @@
+import PublicServices from './PublicServices';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
@@ -43,18 +44,9 @@ export default function Home() {
 
   // Active Modals
   const [activeModal, setActiveModal] = useState(null); // 'book' | 'pay' | 'doctor' | 'ward' | 'login'
+  const [, setBookingStep] = useState(1);
+  const [, setBookingDept] = useState('');
   const [lang, setLang] = useState('EN');
-
-  // Booking Wizard Form state
-  const [bookingStep, setBookingStep] = useState(1);
-  const [bookingDept, setBookingDept] = useState('General Medicine');
-  const [bookingDoctor, setBookingDoctor] = useState('Dr. Robert Mugabe (Cardiology)');
-  const [bookingDate, setBookingDate] = useState('2026-11-28');
-  const [bookingTime, setBookingTime] = useState('09:00 AM');
-  const [patientName, setPatientName] = useState('');
-  const [patientPhone, setPatientPhone] = useState('');
-  const [confirmedCode, setConfirmedCode] = useState(null);
-  const [bookingLoading, setBookingLoading] = useState(false);
 
   // Pay Bill Form state
   const [invoiceNumber, setInvoiceNumber] = useState('INV-2026-0001');
@@ -69,70 +61,7 @@ export default function Home() {
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
-  // Digital Ward Visitor Pass state
-  const [visitStep, setVisitStep] = useState(1);
-  const [visitLookupId, setVisitLookupId] = useState('');
-  const [visitVerifySecret, setVisitVerifySecret] = useState('');
-  const [visitLookupError, setVisitLookupError] = useState('');
-  const [selectedAdmitted, setSelectedAdmitted] = useState(null);
-  const [visitDate, setVisitDate] = useState('2026-11-28');
-  const [visitSession, setVisitSession] = useState('12:00 PM – 02:00 PM (Lunch)');
-  const [visitorCount, setVisitorCount] = useState(1);
-  const [visitorName, setVisitorName] = useState('');
-  const [visitorRelation, setVisitorRelation] = useState('Family Member');
-  const [visitorPhone, setVisitorPhone] = useState('');
-  const [visitorPassCode, setVisitorPassCode] = useState(null);
-
-  const admittedPatients = [
-    { mrn: 'SC-0001', name: 'Demo Patient', phone: '0780000001', familyPin: 'FAM-1001', ward: 'General Medicine Ward A', floor: 'Floor 1', bed: 'Room 104 · Bed 3', slotsLeft: 2, allowed: true },
-    { mrn: 'SC-0002', name: 'Jean Uwimana', phone: '0780000002', familyPin: 'FAM-1002', ward: 'Maternity Ward B', floor: 'Floor 2', bed: 'Room 208 · Bed 1', slotsLeft: 1, allowed: true },
-    { mrn: 'MRN-2026-0012', name: 'Eric Mugabe', phone: '0780000012', familyPin: 'FAM-1012', ward: 'Respiratory Care Ward', floor: 'Floor 2', bed: 'Room 212 · Bed 2', slotsLeft: 2, allowed: true },
-    { mrn: 'MRN-2026-0034', name: 'Claire Umutoni', phone: '0780000034', familyPin: 'FAM-1034', ward: 'Surgical Recovery Ward', floor: 'Floor 3', bed: 'Room 305 · Bed 4', slotsLeft: 0, allowed: false, note: 'Max 2 visitors already booked for this session' },
-  ];
-
-  const openVisitModal = () => {
-    setVisitStep(1);
-    setVisitLookupId('');
-    setVisitVerifySecret('');
-    setVisitLookupError('');
-    setSelectedAdmitted(null);
-    setVisitorPassCode(null);
-    setActiveModal('ward');
-  };
-
-  const handleVerifyPatient = (e) => {
-    e.preventDefault();
-    setVisitLookupError('');
-    const idQuery = visitLookupId.trim().toLowerCase();
-    const secretQuery = visitVerifySecret.trim().toLowerCase();
-
-    const match = admittedPatients.find(
-      (p) =>
-        (p.mrn.toLowerCase() === idQuery || p.name.toLowerCase() === idQuery) &&
-        (p.phone.toLowerCase() === secretQuery || p.familyPin.toLowerCase() === secretQuery)
-    );
-
-    if (!match) {
-      setSelectedAdmitted(null);
-      setVisitLookupError('No matching patient found. Please check the MRN/Name and Phone Number or Family Visit PIN.');
-      return;
-    }
-
-    if (!match.allowed || match.slotsLeft <= 0) {
-      setSelectedAdmitted(null);
-      setVisitLookupError(match.note || 'This patient is currently not accepting additional visitor passes for this session.');
-      return;
-    }
-
-    setSelectedAdmitted(match);
-  };
-
-  const handleVisitSubmit = (e) => {
-    e.preventDefault();
-    const code = 'VP-' + Math.floor(1000 + Math.random() * 9000);
-    setVisitorPassCode(code);
-    setVisitStep(3);
-  };
+  const openVisitModal = () => setActiveModal('ward');
 
   const specialties = [
     {
@@ -207,15 +136,6 @@ export default function Home() {
     }
   ];
 
-  // Doctors list for Find Doctor
-  const doctorsList = [
-    { name: 'Dr. Robert Mugabe', role: 'Chief Cardiologist', dept: 'Cardiology', exp: '14 Years Exp.', status: 'Available Today' },
-    { name: 'Dr. Alice Mukamana', role: 'Senior Pediatrician', dept: 'Pediatrics', exp: '10 Years Exp.', status: 'Morning Clinic' },
-    { name: 'Dr. Jean-Claude Niyonzima', role: 'Orthopedic Surgeon', dept: 'Orthopedics', exp: '12 Years Exp.', status: 'Surgery & Clinic' },
-    { name: 'Dr. Marie Claire Gasana', role: 'Obstetrician & Gynecologist', dept: 'Maternity', exp: '16 Years Exp.', status: 'Available' },
-    { name: 'Dr. Patrick Habimana', role: 'Senior Physiotherapist', dept: 'Physiotherapy & Rehab', exp: '9 Years Exp.', status: 'Muscle & Rehab Clinic' },
-  ];
-
   // Quick Demo roles for Staff Login
   const demoRoles = [
     { id: 'doctor', label: 'Doctor', roleName: 'Doctor' },
@@ -268,12 +188,7 @@ export default function Home() {
   };
 
   // Public booking and payment require dedicated verified public APIs.
-  const handleBookingSubmit = async (e) => {
-    e.preventDefault();
-    setConfirmedCode(null);
-    setBookingLoading(false);
-    window.alert('Online booking is not available yet. Please contact reception at +250 788 725 001 to arrange an appointment.');
-  };
+
   const handlePaySubmit = async (e) => {
     e.preventDefault();
     setPayLoading(false);
@@ -307,7 +222,7 @@ export default function Home() {
           {/* Quick links & language */}
           <div className="flex items-center gap-5">
             <button
-              onClick={() => setActiveModal('login')}
+              onClick={() => navigate('/login')}
               className="hover:text-white transition flex items-center gap-1.5 font-medium"
             >
               <UserCheck className="w-3.5 h-3.5 text-brand-400" />
@@ -384,7 +299,7 @@ export default function Home() {
           {/* Right Action Buttons */}
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setActiveModal('login')}
+              onClick={() => navigate('/login')}
               className="px-4 py-2.5 text-xs font-bold text-slate-700 hover:text-brand-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -420,7 +335,7 @@ export default function Home() {
                   <div className="w-5 h-5 rounded-full bg-emerald-600 text-[10px] text-white flex items-center justify-center font-bold">M</div>
                   <div className="w-5 h-5 rounded-full bg-purple-600 text-[10px] text-white flex items-center justify-center font-bold">J</div>
                 </div>
-                <span>Trusted by 50,000+ Patients & Families</span>
+                <span>Patient-centered healthcare</span>
               </div>
 
               {/* Main Headline */}
@@ -434,7 +349,7 @@ export default function Home() {
               {/* Subtext */}
               <p className="mt-5 text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
                 SmartCare Hospital is committed to providing world-class healthcare with compassion,
-                instant appointment bookings, and a patient-first approach designed for everyone.
+                online appointment services, and a patient-first approach designed for everyone.
               </p>
 
               {/* Primary Call to Action buttons */}
@@ -555,7 +470,7 @@ export default function Home() {
                       <p className="text-sm font-bold text-slate-900 group-hover:text-brand-700 transition">
                         Book Appointment
                       </p>
-                      <p className="text-xs text-slate-500">Schedule visit in 3 easy steps</p>
+                      <p className="text-xs text-slate-500">Book using your patient account</p>
                     </div>
                   </div>
                   <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-brand-600 group-hover:translate-x-1 transition" />
@@ -582,7 +497,7 @@ export default function Home() {
 
                 {/* 3. Patient Portal */}
                 <button
-                  onClick={() => setActiveModal('login')}
+                  onClick={() => navigate('/login')}
                   className="w-full flex items-center justify-between p-3.5 rounded-2xl border border-slate-100 hover:border-purple-200 bg-slate-50/60 hover:bg-purple-50/40 transition group text-left"
                 >
                   <div className="flex items-center gap-3.5">
@@ -791,7 +706,7 @@ export default function Home() {
           <div>
             <h5 className="font-bold text-white mb-3 text-sm">Patient Care</h5>
             <ul className="space-y-2">
-              <li><button onClick={() => setActiveModal('login')} className="hover:text-white">Patient Micro-Portal</button></li>
+              <li><button onClick={() => navigate('/login')} className="hover:text-white">Patient Micro-Portal</button></li>
               <li><button onClick={() => setActiveModal('book')} className="hover:text-white">Instant Check-in Pass</button></li>
               <li><span>Hospital contact: +250 788 725 001</span></li>
               <li><span>Ambulance Dispatch: +250 788 725 001</span></li>
@@ -804,7 +719,7 @@ export default function Home() {
               Authorized clinical staff, nurses, physicians, and administrative officers:
             </p>
             <button
-              onClick={() => setActiveModal('login')}
+              onClick={() => navigate('/login')}
               className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-xs transition flex items-center gap-2"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -822,197 +737,8 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* MODAL 1: SIMPLE RURAL-FRIENDLY BOOK APPOINTMENT WIZARD */}
       {/* ========================================================================= */}
-      {activeModal === 'book' && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative">
-            <button
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center font-bold"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {activeModal === 'book' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="book" embedded /></div></div>)}
 
-            {bookingStep === 1 && (
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold">
-                    1
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">Step 1: Choose Clinic Service</h3>
-                    <p className="text-xs text-slate-500">Select what you need help with</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 my-5">
-                  {[
-                    'General Medicine',
-                    'Physiotherapy & Rehab',
-                    'Cardiology',
-                    'Maternity Care',
-                    'Pediatrics',
-                    'Orthopedics'
-                  ].map((dept) => (
-                    <button
-                      key={dept}
-                      type="button"
-                      onClick={() => setBookingDept(dept)}
-                      className={`p-3.5 rounded-2xl border text-left text-xs font-bold transition flex items-center justify-between ${bookingDept === dept
-                        ? 'border-brand-600 bg-brand-50 text-brand-800 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                        }`}
-                    >
-                      <span>{dept}</span>
-                      {bookingDept === dept && <CheckCircle2 className="w-4 h-4 text-brand-600" />}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setBookingStep(2)}
-                  className="w-full py-3.5 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-sm transition"
-                >
-                  Continue to Doctor & Date →
-                </button>
-              </div>
-            )}
-
-            {bookingStep === 2 && (
-              <form onSubmit={handleBookingSubmit} className="space-y-4">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold">
-                    2
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">Step 2: Enter Patient Details</h3>
-                    <p className="text-xs text-slate-500">For {bookingDept}</p>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Select Doctor</label>
-                  <select
-                    value={bookingDoctor}
-                    onChange={(e) => setBookingDoctor(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                  >
-                    <option>Dr. Robert Mugabe (Cardiologist)</option>
-                    <option>Dr. Alice Mukamana (Pediatrician)</option>
-                    <option>Dr. Jean-Claude Niyonzima (Surgeon)</option>
-                    <option>Dr. Marie Claire Gasana (Gynecologist)</option>
-                    <option>Dr. Patrick Habimana (Physiotherapist)</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Appointment Date</label>
-                    <input
-                      type="date"
-                      required
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                      className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Preferred Time</label>
-                    <select
-                      value={bookingTime}
-                      onChange={(e) => setBookingTime(e.target.value)}
-                      className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                    >
-                      <option>08:30 AM (Morning)</option>
-                      <option>10:00 AM (Morning)</option>
-                      <option>02:00 PM (Afternoon)</option>
-                      <option>04:30 PM (Evening)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Patient Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Jean Pierre Uwimana"
-                    value={patientName}
-                    onChange={(e) => setPatientName(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number (MTN / Airtel)</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="e.g. 0780000000"
-                    value={patientPhone}
-                    onChange={(e) => setPatientPhone(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">We will send your Check-in SMS code here.</p>
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setBookingStep(1)}
-                    className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={bookingLoading}
-                    className="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-sm shadow-md"
-                  >
-                    {bookingLoading ? 'Reserving...' : 'Confirm Appointment'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {bookingStep === 3 && (
-              <div className="text-center py-4">
-                <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-4">
-                  <CheckCircle2 className="w-10 h-10" />
-                </div>
-                <h3 className="text-xl font-extrabold text-slate-900">Appointment Confirmed!</h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                  A reservation has been created for {patientName || 'you'}.
-                </p>
-
-                {/* Check In Code Box */}
-                <div className="my-6 p-4 bg-brand-50 border-2 border-dashed border-brand-300 rounded-2xl max-w-xs mx-auto">
-                  <span className="text-[11px] uppercase tracking-wider font-bold text-brand-600">Your Check-In Code</span>
-                  <p className="text-3xl font-extrabold text-brand-900 font-mono tracking-widest mt-1">
-                    {confirmedCode}
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-2">
-                    Show this code to the receptionist or nurse upon arrival at the hospital desk.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    onClick={() => setActiveModal(null)}
-                    className="w-full py-3 bg-slate-900 text-white font-bold rounded-xl text-sm"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 2: MOBILE MONEY BILL PAYMENT MODAL */}
-      {/* ========================================================================= */}
       {activeModal === 'pay' && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative">
@@ -1132,361 +858,10 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* MODAL 3: FIND DOCTOR MODAL */}
       {/* ========================================================================= */}
-      {activeModal === 'doctor' && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center font-bold"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {activeModal === 'doctor' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="doctors" embedded /></div></div>)}
 
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <Stethoscope className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">Our Clinical Specialists</h3>
-                <p className="text-xs text-slate-500">Find doctors by specialty & availability</p>
-              </div>
-            </div>
+      {activeModal === 'ward' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="visit" embedded /></div></div>)}
 
-            <div className="space-y-3">
-              {doctorsList.map((doc, idx) => (
-                <div key={idx} className="p-4 rounded-2xl border border-slate-200 hover:border-brand-300 bg-slate-50/50 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-brand-100 text-brand-700 font-bold flex items-center justify-center text-sm">
-                      {doc.name.split(' ')[1]?.[0] || 'D'}
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">{doc.name}</h4>
-                      <p className="text-xs text-brand-600 font-medium">{doc.role} · {doc.dept}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{doc.exp}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-block text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full mb-2">
-                      {doc.status}
-                    </span>
-                    <button
-                      onClick={() => {
-                        setBookingDept(doc.dept);
-                        setBookingDoctor(doc.name);
-                        setActiveModal('book');
-                        setBookingStep(2);
-                      }}
-                      className="block px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold"
-                    >
-                      Book Visit
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 4: DIGITAL WARD VISITOR PASS BOOKING */}
-      {/* ========================================================================= */}
-      {activeModal === 'ward' && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative max-h-[92vh] overflow-y-auto">
-            <button
-              onClick={() => setActiveModal(null)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center font-bold"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            {visitStep === 1 && (
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <Shield className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">Verify Patient to Visit</h3>
-                    <p className="text-xs text-slate-500">Step 1: Enter details provided by the family</p>
-                  </div>
-                </div>
-
-                <form onSubmit={handleVerifyPatient} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Patient MRN or Full Name
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={visitLookupId}
-                      onChange={(e) => {
-                        setVisitLookupId(e.target.value);
-                        setSelectedAdmitted(null);
-                      }}
-                      placeholder="e.g. SC-0001 or Jean Uwimana"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Patient Phone Number or Family Visit PIN
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={visitVerifySecret}
-                      onChange={(e) => {
-                        setVisitVerifySecret(e.target.value);
-                        setSelectedAdmitted(null);
-                      }}
-                      placeholder="e.g. 0780000001 or FAM-1001"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    />
-                  </div>
-
-                  {visitLookupError && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
-                      {visitLookupError}
-                    </div>
-                  )}
-
-                  {!selectedAdmitted && (
-                    <button
-                      type="submit"
-                      className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition"
-                    >
-                      Verify Patient & Check Slots
-                    </button>
-                  )}
-                </form>
-
-                {/* Verified Single Patient Card (Only shown after 2-factor match) */}
-                {selectedAdmitted && (
-                  <div className="mt-4 p-4 rounded-2xl border border-emerald-300 bg-emerald-50/70 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span className="text-sm font-bold text-slate-900">{selectedAdmitted.name}</span>
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        {selectedAdmitted.slotsLeft} slot{selectedAdmitted.slotsLeft > 1 ? 's' : ''} left
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-700">
-                      {selectedAdmitted.ward} · {selectedAdmitted.floor} · <strong>{selectedAdmitted.bed}</strong>
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setVisitStep(2)}
-                      className="mt-2 w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-sm transition shadow-md"
-                    >
-                      Continue to Visiting Slot →
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-4 p-3 bg-blue-50 text-blue-900 rounded-2xl text-[11px] leading-relaxed">
-                  <strong>Privacy Protected:</strong> Patient records are hidden from public view. Only visitors with the patient&apos;s MRN/Name and Phone or Family PIN can book a pass.
-                  <span className="block mt-1 font-mono text-[10px] text-blue-700">
-                    Demo Test: SC-0001 + 0780000001 (or FAM-1001)
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {visitStep === 2 && (
-              <form onSubmit={handleVisitSubmit} className="space-y-4">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-                    2
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">Choose Time & Visitor Info</h3>
-                    <p className="text-xs text-slate-500">
-                      Visiting <strong>{selectedAdmitted?.name}</strong> ({selectedAdmitted?.bed})
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Visit Date</label>
-                    <input
-                      type="date"
-                      required
-                      value={visitDate}
-                      onChange={(e) => setVisitDate(e.target.value)}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Number of Visitors</label>
-                    <select
-                      value={visitorCount}
-                      onChange={(e) => setVisitorCount(Number(e.target.value))}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    >
-                      <option value={1}>1 Visitor</option>
-                      {selectedAdmitted?.slotsLeft >= 2 && <option value={2}>2 Visitors (Max)</option>}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Visiting Session</label>
-                  <div className="space-y-2">
-                    {[
-                      '06:00 AM – 08:00 AM (Morning)',
-                      '12:00 PM – 02:00 PM (Lunch)',
-                      '05:00 PM – 07:30 PM (Evening)'
-                    ].map((sess) => (
-                      <button
-                        key={sess}
-                        type="button"
-                        onClick={() => setVisitSession(sess)}
-                        className={`w-full p-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between transition ${visitSession === sess
-                          ? 'border-amber-500 bg-amber-50 text-amber-900'
-                          : 'border-slate-200 text-slate-700 hover:border-slate-300'
-                          }`}
-                      >
-                        <span>{sess}</span>
-                        {visitSession === sess && <CheckCircle2 className="w-4 h-4 text-amber-600" />}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Your Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Diane Mukamana"
-                      value={visitorName}
-                      onChange={(e) => setVisitorName(e.target.value)}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Relationship</label>
-                    <select
-                      value={visitorRelation}
-                      onChange={(e) => setVisitorRelation(e.target.value)}
-                      className="w-full p-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                    >
-                      <option>Family Member</option>
-                      <option>Spouse</option>
-                      <option>Parent / Child</option>
-                      <option>Friend</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number (for SMS Pass)</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="0780000000"
-                    value={visitorPhone}
-                    onChange={(e) => setVisitorPhone(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                  />
-                </div>
-
-                <div className="flex gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setVisitStep(1)}
-                    className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm"
-                  >
-                    Back
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-sm shadow-md"
-                  >
-                    Generate Visitor Pass
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {visitStep === 3 && (
-              <div className="text-center py-2">
-                <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-3">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h3 className="text-xl font-extrabold text-slate-900">Digital Visitor Pass Ready!</h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Show this pass at Hospital Security Gate #1 when you arrive.
-                </p>
-
-                {/* Official Visitor Pass Card */}
-                <div className="my-5 p-5 bg-gradient-to-br from-slate-900 to-brand-950 text-white rounded-2xl text-left shadow-xl border border-slate-800 relative overflow-hidden">
-                  <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-3.5">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400">
-                        SmartCare Approved Ward Pass
-                      </span>
-                      <p className="text-2xl font-extrabold font-mono tracking-wider mt-0.5">{visitorPassCode}</p>
-                    </div>
-                    <div className="w-14 h-14 bg-white rounded-xl p-1.5 flex items-center justify-center text-slate-900 shrink-0">
-                      <QrCode className="w-11 h-11" />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 mt-3.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-400 uppercase block">Visiting Patient</span>
-                      <span className="font-bold">{selectedAdmitted?.name}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 uppercase block">Ward & Bed</span>
-                      <span className="font-bold text-amber-300">{selectedAdmitted?.floor} · {selectedAdmitted?.bed}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 uppercase block">Visitor ({visitorCount})</span>
-                      <span className="font-bold">{visitorName} ({visitorRelation})</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 uppercase block">Approved Slot</span>
-                      <span className="font-bold">{visitDate} · {visitSession.split('(')[0].trim()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center justify-center gap-2"
-                  >
-                    <Printer className="w-4 h-4" />
-                    Print / Save Pass
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal(null)}
-                    className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 4B: VISITING HOURS & WARD GUIDELINES (FROM NAVBAR) */}
-      {/* ========================================================================= */}
       {activeModal === 'hours' && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-100 relative">

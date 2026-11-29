@@ -156,7 +156,7 @@ export default function Layout() {
         { name: 'Patient Micro-Portal', path: '/portal', icon: Smartphone, color: 'text-brand-600 bg-brand-50' },
         { name: 'Document Vault', path: '/documents', icon: FileText, color: 'text-slate-600 bg-slate-100' },
         { name: 'Security Audit Trail', path: '/audit', icon: Shield, color: 'text-orange-600 bg-orange-50' },
-        { name: 'SMS & Outbox Stubs', path: '/outbox', icon: Send, color: 'text-cyan-600 bg-cyan-50' },
+        { name: 'Doctor & Public Services', path: '/admin/public-services', icon: Send, color: 'text-cyan-600 bg-cyan-50' },
       ]
     }
   ];

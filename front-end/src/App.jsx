@@ -36,7 +36,7 @@ import Occupancy from './pages/Occupancy';
 import Portal from './pages/Portal';
 import Documents from './pages/Documents';
 import Audit from './pages/Audit';
-import Outbox from './pages/Outbox';
+import PublicServices from './pages/PublicServices';
 import AccessDenied from './pages/AccessDenied';
 import Dashboard from './pages/Dashboard';
 
@@ -62,7 +62,7 @@ const protectedPages = [
   { path: '/portal', Component: Portal },
   { path: '/documents', Component: Documents },
   { path: '/audit', Component: Audit },
-  { path: '/outbox', Component: Outbox },
+  { path: '/admin/public-services', Component: () => <PublicServices mode="manage" /> },
 ];
 
 
@@ -90,6 +90,8 @@ export default function App() {
 
           {/* Public pages */}
           <Route path="/" element={<Home />} />
+<Route path="/register" element={<PublicServices mode="register"/>}/>
+<Route path="/public-booking" element={<PublicServices mode="book"/>}/>
 
           <Route
             path="/login"

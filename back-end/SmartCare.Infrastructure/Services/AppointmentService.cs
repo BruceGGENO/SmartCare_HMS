@@ -138,20 +138,6 @@ public sealed class AppointmentService : IAppointmentService
             throw new InvalidOperationException("That doctor already has a booking in this slot.");
         }
 
-        var patients = await ListPatientsAsync(cancellationToken);
-        var patient = patients.FirstOrDefault(p => p.PatientId == patientId);
-
-        await _sql.ExecuteNonQueryAsync(
-            "dbo.sp_InsertOutbox",
-            new Dictionary<string, object?>
-            {
-                ["Channel"] = "SMS",
-                ["Recipient"] = patient?.Mrn ?? patientId.ToString(),
-                ["Subject"] = "Appointment reminder",
-                ["Body"] = $"Reminder: appointment {checkIn.Code} on {scheduledAtUtc:u}. Reply is not required. (stub)"
-            },
-            cancellationToken);
-
         return (await GetByIdAsync(newId, cancellationToken))!;
     }
 

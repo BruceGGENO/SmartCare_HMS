@@ -63,7 +63,7 @@ export default function Login() {
         <div className="text-center mb-7">
           <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-16 h-16 mb-3 object-contain rounded-lg bg-white shrink-0" />
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">SmartCare Hospital</h1>
-          <p className="text-xs text-slate-500 font-medium mt-1">Authorized Clinical & Administrative Workstation</p>
+          <p className="text-xs text-slate-500 font-medium mt-1">Patient, Clinical & Administrative Access</p>
         </div>
 
         {error && (
@@ -73,7 +73,7 @@ export default function Login() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <button className="text-brand-600 mb-4 font-semibold" onClick={()=>navigate('/register')}>Create Patient Account</button><form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username</label>
             <div className="relative">

@@ -74,51 +74,6 @@ public sealed class AuthController : ControllerBase
         return Ok(CreateAuthResponse(result.User));
     }
 
-    [HttpPost("otp/request")]
-    [AllowAnonymous]
-    [ProducesResponseType(typeof(OtpRequestResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> RequestOtp([FromBody] OtpRequest request, CancellationToken cancellationToken)
-    {
-        var validation = await _otpRequestValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
-
-        var code = await _otp.RequestLoginOtpAsync(request.UserName, cancellationToken);
-
-        return Ok(new OtpRequestResponse
-        {
-            Message = "If that account exists, a login code was written to the Outbox stub.",
-            DemoCode = _env.IsDevelopment() ? code : null
-        });
-    }
-
-    [HttpPost("otp/login")]
-    [AllowAnonymous]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> LoginWithOtp([FromBody] OtpLoginRequest request, CancellationToken cancellationToken)
-    {
-        var validation = await _otpLoginValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
-
-                var result = await _otp.LoginWithOtpAsync(request.UserName, request.Code, cancellationToken);
-        await _audit.LogAsync(new AuditEvent
-        {
-            Action = "Auth.Login",
-            EntityType = "User",
-            EntityId = result.User?.UserId.ToString() ?? request.UserName,
-            ActorUserId = result.User?.UserId.ToString() ?? request.UserName,
-            Outcome = result.Succeeded ? "Success:OTP" : "Failure:OTP"
-        }, cancellationToken);
-        if (!result.Succeeded || result.User is null)
-            return Unauthorized(new ApiMessageResponse { Message = result.Error });
-
-        return Ok(CreateAuthResponse(result.User));
-    }
-
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType(typeof(UserSummaryResponse), StatusCodes.Status200OK)]
@@ -133,26 +88,6 @@ public sealed class AuthController : ControllerBase
             return Unauthorized();
 
         return Ok(ToSummary(user));
-    }
-
-    [HttpGet("outbox")]
-    [Authorize(Policy = AppPermissions.OutboxRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<OutboxMessageResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Outbox(CancellationToken cancellationToken)
-    {
-        var messages = await _otp.ListRecentAsync(cancellationToken);
-        var response = messages.Select(m => new OutboxMessageResponse
-        {
-            OutboxId = m.OutboxId,
-            Channel = m.Channel,
-            Recipient = m.Recipient,
-            Subject = m.Subject,
-            Body = m.Body,
-            Status = m.Status,
-            CreatedAtUtc = m.CreatedAtUtc
-        }).ToArray();
-
-        return Ok(response);
     }
 
     [HttpPost("logout")]
