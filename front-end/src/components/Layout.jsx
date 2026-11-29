@@ -1,16 +1,17 @@
 import React from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
-import { 
-  Calendar, 
-  CreditCard, 
-  PieChart, 
-  LogOut as DischargeIcon, 
-  Clock, 
-  FileText, 
-  Shield, 
-  LogOut, 
-  Activity, 
+import ApiConnectionStatus from './ApiConnectionStatus';
+import {
+  Calendar,
+  CreditCard,
+  PieChart,
+  LogOut as DischargeIcon,
+  Clock,
+  FileText,
+  Shield,
+  LogOut,
+  Activity,
   UserCheck,
   BedDouble,
   Pill,
@@ -136,26 +137,23 @@ export default function Layout() {
                           key={item.path}
                           to={item.path}
                           className={({ isActive }) =>
-                            `flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition group ${
-                              isActive
-                                ? 'bg-brand-600 text-white shadow-md shadow-brand-600/25'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                            `flex items-center justify-between px-3 py-2.5 rounded-2xl text-xs font-bold transition group ${isActive
+                              ? 'bg-brand-600 text-white shadow-md shadow-brand-600/25'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                             }`
                           }
                         >
                           {({ isActive }) => (
                             <>
                               <div className="flex items-center gap-3 truncate">
-                                <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition ${
-                                  isActive ? 'bg-white/20 text-white' : item.color
-                                }`}>
+                                <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition ${isActive ? 'bg-white/20 text-white' : item.color
+                                  }`}>
                                   <Icon className="w-4 h-4" />
                                 </div>
                                 <span className="truncate">{item.name}</span>
                               </div>
-                              <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition ${
-                                isActive ? 'text-white/80' : 'text-slate-300 group-hover:text-slate-500'
-                              }`} />
+                              <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition ${isActive ? 'text-white/80' : 'text-slate-300 group-hover:text-slate-500'
+                                }`} />
                             </>
                           )}
                         </NavLink>
@@ -211,10 +209,8 @@ export default function Layout() {
               <span>Public Portal</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
-            <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              API Connected (:7051)
-            </span>
+
+            <ApiConnectionStatus />
           </div>
         </header>
 

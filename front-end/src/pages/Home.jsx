@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import api from '../services/api';
+import { API_CONFIG } from '../config/api.config';
 import {
   Calendar,
   CreditCard,
@@ -132,7 +133,6 @@ export default function Home() {
     setVisitStep(3);
   };
 
-  // Department Specialties
   const specialties = [
     {
       id: 'cardiology',
@@ -429,7 +429,7 @@ export default function Home() {
       {/* 3. HERO & QUICK ACCESS SECTION (Matches Dribbble design) */}
       <section id="hero" className="relative pt-8 pb-16 px-4 sm:px-8 overflow-hidden bg-gradient-to-b from-white via-brand-50/40 to-slate-50">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
+
           {/* Left Column: Hero Text & Key Selling Points */}
           <div className="lg:col-span-8 flex flex-col justify-between">
             <div>
@@ -486,7 +486,7 @@ export default function Home() {
                   alt="SmartCare Clinical Doctors"
                   className="w-full h-72 sm:h-80 object-cover object-center opacity-85 hover:scale-105 transition duration-700"
                 />
-                
+
                 {/* Emergency Floating Badge (As seen in Dribbble) */}
                 <div className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-lg border border-rose-100 flex items-center gap-3.5 max-w-xs">
                   <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
@@ -837,7 +837,7 @@ export default function Home() {
 
         <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
           <p>© 2026 SmartCare HMS. All Rights Reserved. Built for Rwandan Healthcare.</p>
-          <p className="font-mono text-slate-500">Live API: https://localhost:7051/api</p>
+          <p className="font-mono text-slate-500">Live API: {API_CONFIG.baseURL}</p>
         </div>
       </footer>
 
@@ -879,11 +879,10 @@ export default function Home() {
                       key={dept}
                       type="button"
                       onClick={() => setBookingDept(dept)}
-                      className={`p-3.5 rounded-2xl border text-left text-xs font-bold transition flex items-center justify-between ${
-                        bookingDept === dept
-                          ? 'border-brand-600 bg-brand-50 text-brand-800 shadow-xs'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
+                      className={`p-3.5 rounded-2xl border text-left text-xs font-bold transition flex items-center justify-between ${bookingDept === dept
+                        ? 'border-brand-600 bg-brand-50 text-brand-800 shadow-xs'
+                        : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                        }`}
                     >
                       <span>{dept}</span>
                       {bookingDept === dept && <CheckCircle2 className="w-4 h-4 text-brand-600" />}
@@ -1077,22 +1076,20 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setMomoProvider('MTN')}
-                      className={`p-3 rounded-xl border font-bold text-xs transition ${
-                        momoProvider === 'MTN'
-                          ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
+                      className={`p-3 rounded-xl border font-bold text-xs transition ${momoProvider === 'MTN'
+                        ? 'border-amber-400 bg-amber-50 text-amber-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600'
+                        }`}
                     >
                       MTN Mobile Money
                     </button>
                     <button
                       type="button"
                       onClick={() => setMomoProvider('Airtel')}
-                      className={`p-3 rounded-xl border font-bold text-xs transition ${
-                        momoProvider === 'Airtel'
-                          ? 'border-red-400 bg-red-50 text-red-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
+                      className={`p-3 rounded-xl border font-bold text-xs transition ${momoProvider === 'Airtel'
+                        ? 'border-red-400 bg-red-50 text-red-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600'
+                        }`}
                     >
                       Airtel Money
                     </button>
@@ -1373,11 +1370,10 @@ export default function Home() {
                         key={sess}
                         type="button"
                         onClick={() => setVisitSession(sess)}
-                        className={`w-full p-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between transition ${
-                          visitSession === sess
-                            ? 'border-amber-500 bg-amber-50 text-amber-900'
-                            : 'border-slate-200 text-slate-700 hover:border-slate-300'
-                        }`}
+                        className={`w-full p-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between transition ${visitSession === sess
+                          ? 'border-amber-500 bg-amber-50 text-amber-900'
+                          : 'border-slate-200 text-slate-700 hover:border-slate-300'
+                          }`}
                       >
                         <span>{sess}</span>
                         {visitSession === sess && <CheckCircle2 className="w-4 h-4 text-amber-600" />}
@@ -1649,11 +1645,10 @@ export default function Home() {
                     key={r.id}
                     type="button"
                     onClick={() => selectDemoRole(r.id)}
-                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-center ${
-                      loginUser.toLowerCase() === r.id
-                        ? 'bg-brand-600 text-white shadow-xs'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                    }`}
+                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-center ${loginUser.toLowerCase() === r.id
+                      ? 'bg-brand-600 text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
                   >
                     {r.label}
                   </button>
