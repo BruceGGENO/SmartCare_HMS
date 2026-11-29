@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import api from '../services/api';
+import { getHomeRoute } from '../config/routePermissions';
 import { API_CONFIG } from '../config/api.config';
 import {
   Calendar,
@@ -228,35 +229,39 @@ export default function Home() {
     { id: 'superadmin', label: 'Super Admin', roleName: 'Super Admin' }
   ];
 
-  // Handle staff login
+
+
   const handleStaffLogin = async (e) => {
     if (e) e.preventDefault();
+
     setLoginLoading(true);
     setLoginError('');
+
     try {
       const res = await login(loginUser, loginPass);
+
       if (res.success) {
         setActiveModal(null);
-        const roles = res.user?.roles || [];
-        const u = res.user?.userName?.toLowerCase() || '';
-        if (roles.includes('Patient') || u === 'patient') navigate('/portal');
-        else if (roles.includes('Billing Staff') || u === 'billing') navigate('/billing');
-        else if (roles.includes('Nurse') || u === 'nurse') navigate('/waiting-room');
-        else if (roles.includes('Receptionist') || u === 'receptionist') navigate('/appointments');
-        else if (roles.includes('Lab Technician') || u === 'lab') navigate('/lab');
-        else if (roles.includes('Pharmacist') || u === 'pharmacist') navigate('/pharmacy');
-        else navigate('/patients');
+
+        navigate(getHomeRoute(res.user), {
+          replace: true,
+        });
       } else {
         setLoginError(res.message);
       }
     } catch {
-      setLoginError('Could not reach backend API. Make sure SmartCare.API is running.');
+      setLoginError(
+        'Could not reach the backend API.'
+      );
     } finally {
       setLoginLoading(false);
     }
   };
 
+
   const selectDemoRole = (roleId) => {
+    if (!import.meta.env.DEV) return;
+
     setLoginUser(roleId);
     setLoginPass('Demo@12345');
     setLoginError('');
@@ -1604,7 +1609,11 @@ export default function Home() {
                     required
                     value={loginUser}
                     onChange={(e) => setLoginUser(e.target.value)}
-                    placeholder="e.g. superadmin, doctor, nurse"
+                    placeholder={
+                      import.meta.env.DEV
+                        ? 'e.g. superadmin, doctor, nurse'
+                        : 'Enter your username'
+                    }
                     className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-brand-500 outline-none"
                   />
                 </div>
@@ -1634,27 +1643,32 @@ export default function Home() {
               </button>
             </form>
 
-            {/* Quick Demo Switcher */}
-            <div className="mt-6 pt-5 border-t border-slate-100">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center mb-3">
-                Quick Demo Switcher (Password: Demo@12345)
-              </p>
-              <div className="grid grid-cols-3 gap-1.5 text-xs">
-                {demoRoles.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => selectDemoRole(r.id)}
-                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-center ${loginUser.toLowerCase() === r.id
-                      ? 'bg-brand-600 text-white shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                      }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
+
+            {/* Development-only Quick Demo Switcher */}
+            {import.meta.env.DEV && (
+              <div className="mt-6 pt-5 border-t border-slate-100">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center mb-3">
+                  Quick Demo Switcher (Password: Demo@12345)
+                </p>
+
+                <div className="grid grid-cols-3 gap-1.5 text-xs">
+                  {demoRoles.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => selectDemoRole(r.id)}
+                      className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-center ${loginUser.toLowerCase() === r.id
+                        ? 'bg-brand-600 text-white shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
           </div>
         </div>
       )}

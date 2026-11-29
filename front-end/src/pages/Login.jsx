@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../services/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Lock, User, ArrowLeft, ShieldCheck, ChevronRight } from 'lucide-react';
+import { getHomeRoute } from '../config/routePermissions';
 
 export default function Login() {
   const [userName, setUserName] = useState('');
@@ -10,31 +11,24 @@ export default function Login() {
   const { login, loading } = useAuth();
   const navigate = useNavigate();
 
-  const getHomeRoute = (userProfile) => {
-    const roles = userProfile?.roles || [];
-    const uname = userProfile?.userName?.toLowerCase() || '';
 
-    if (roles.includes('Lab Technician') || uname === 'lab') return '/lab';
-    if (roles.includes('Pharmacist') || uname === 'pharmacist') return '/pharmacy';
-    if (roles.includes('Patient') || uname === 'patient') return '/portal';
-    if (roles.includes('Billing Staff') || uname === 'billing') return '/billing';
-    if (roles.includes('Nurse') || uname === 'nurse') return '/waiting-room';
-    if (roles.includes('Receptionist') || uname === 'receptionist') return '/appointments';
-    return '/patients';
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     const res = await login(userName, password);
     if (res.success) {
-      navigate(getHomeRoute(res.user));
+      navigate(getHomeRoute(res.user), {
+        replace: true,
+      });
     } else {
       setError(res.message);
     }
   };
 
   const handleQuickDemo = (demoUser) => {
+    if (!import.meta.env.DEV) return;
+
     setUserName(demoUser);
     setPassword('Demo@12345');
     setError('');
@@ -91,7 +85,11 @@ export default function Login() {
                 required
                 value={userName}
                 onChange={(e) => setUserName(e.target.value)}
-                placeholder="e.g. superadmin, doctor, nurse"
+                placeholder={
+                  import.meta.env.DEV
+                    ? 'e.g. superadmin, doctor, nurse'
+                    : 'Enter your username'
+                }
                 className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent text-sm transition"
               />
             </div>
@@ -122,33 +120,37 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="mt-8 pt-6 border-t border-slate-100">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] text-slate-400 uppercase tracking-wider font-bold">
-              Quick Role Switcher
-            </span>
-            <span className="text-[10px] text-brand-600 font-mono bg-brand-50 px-2 py-0.5 rounded-full font-semibold">
-              Demo@12345
-            </span>
-          </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs">
-            {demoRoles.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => handleQuickDemo(r.id)}
-                className={`py-2 px-2 rounded-xl font-bold transition text-center text-[11px] truncate ${
-                  userName.toLowerCase() === r.id
+        {import.meta.env.DEV && (
+          <div className="mt-8 pt-6 border-t border-slate-100">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[11px] text-slate-400 uppercase tracking-wider font-bold">
+                Quick Role Switcher
+              </span>
+
+              <span className="text-[10px] text-brand-600 font-mono bg-brand-50 px-2 py-0.5 rounded-full font-semibold">
+                Demo@12345
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              {demoRoles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => handleQuickDemo(r.id)}
+                  className={`py-2 px-2 rounded-xl font-bold transition text-center text-[11px] truncate ${userName.toLowerCase() === r.id
                     ? 'bg-brand-600 text-white shadow-xs'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
+                    }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+
       </div>
     </div>
   );
