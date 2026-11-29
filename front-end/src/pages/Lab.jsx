@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { formatCurrency } from '../utils/formatters';
 import { Microscope, TestTube2, CheckCircle2, AlertTriangle, Search, Plus, FileCheck, Clock, User } from 'lucide-react';
 
 export default function Lab() {
@@ -285,7 +286,7 @@ export default function Lab() {
                 >
                   {catalog.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.category}) — {c.unitPrice.toLocaleString()} RWF
+                      {c.name} ({c.category}) — {formatCurrency(c.unitPrice)}
                     </option>
                   ))}
                 </select>

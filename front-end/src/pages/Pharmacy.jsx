@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { formatCurrency } from '../utils/formatters';
 import { Pill, AlertOctagon, PackageCheck, ShieldAlert, CheckCircle2, Search, Plus, DollarSign } from 'lucide-react';
 
 export default function Pharmacy() {
@@ -88,7 +89,7 @@ export default function Pharmacy() {
             <div>
               <span className="font-bold text-emerald-900 text-sm">Successfully Dispensed & Billed!</span>
               <p className="text-xs text-emerald-700 mt-0.5">
-                {lastDispense.dispenseNumber} · Dispensed {lastDispense.quantity} units of {lastDispense.drugName} (Batch: {lastDispense.batchNumber}) for {lastDispense.patientName}. Posted to invoice ({lastDispense.billedAmount.toLocaleString()} RWF).
+                {lastDispense.dispenseNumber} · Dispensed {lastDispense.quantity} units of {lastDispense.drugName} (Batch: {lastDispense.batchNumber}) for {lastDispense.patientName}. Posted to invoice {formatCurrency(lastDispense.billedAmount)}
               </p>
             </div>
           </div>
@@ -185,7 +186,7 @@ export default function Pharmacy() {
                     </div>
                   </td>
                   <td className="px-6 py-4 font-mono font-semibold text-slate-800">
-                    {d.unitPrice.toLocaleString()} RWF
+                    {formatCurrency(d.unitPrice)}
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
@@ -276,7 +277,9 @@ export default function Pharmacy() {
 
               <div className="flex justify-between items-center pt-2">
                 <span className="text-xs text-slate-500">
-                  Total Bill: <strong className="text-slate-900 font-mono text-sm">{(selectedDrug.unitPrice * (dispenseForm.quantity || 0)).toLocaleString()} RWF</strong>
+                  Total Bill: <strong className="text-slate-900 font-mono text-sm">{formatCurrency(
+                    selectedDrug.unitPrice * (dispenseForm.quantity || 0)
+                  )}</strong>
                 </span>
                 <div className="flex gap-2">
                   <button

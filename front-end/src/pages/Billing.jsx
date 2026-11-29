@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { useAuth } from '../services/AuthContext';
+import { formatCurrency } from '../utils/formatters';
 import { CreditCard, CheckCircle, Clock, Smartphone, DollarSign } from 'lucide-react';
 
 export default function Billing() {
@@ -79,15 +80,13 @@ export default function Billing() {
               <div
                 key={inv.id}
                 onClick={() => loadInvoiceDetails(inv.id)}
-                className={`p-4 cursor-pointer transition ${
-                  selectedInvoice?.id === inv.id ? 'bg-brand-50/70 border-l-4 border-brand-600' : 'hover:bg-slate-50'
-                }`}
+                className={`p-4 cursor-pointer transition ${selectedInvoice?.id === inv.id ? 'bg-brand-50/70 border-l-4 border-brand-600' : 'hover:bg-slate-50'
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <h4 className="font-semibold text-slate-900 text-sm">{inv.patientName}</h4>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                    inv.status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${inv.status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
                     {inv.status}
                   </span>
                 </div>
@@ -95,7 +94,7 @@ export default function Billing() {
                 <div className="mt-2 flex items-center justify-between text-xs">
                   <span className="text-slate-500">Balance:</span>
                   <span className="font-bold text-slate-900">
-                    ${(inv.totalAmount - inv.paidAmount).toFixed(2)}
+                    {formatCurrency(inv.totalAmount - inv.paidAmount)}
                   </span>
                 </div>
               </div>
@@ -115,7 +114,7 @@ export default function Billing() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-slate-400">Total Billed</p>
-                  <p className="text-2xl font-black text-slate-900">${selectedInvoice.totalAmount.toFixed(2)}</p>
+                  <p className="text-2xl font-black text-slate-900">{formatCurrency(selectedInvoice.totalAmount)}</p>
                 </div>
               </div>
 
@@ -137,8 +136,8 @@ export default function Billing() {
                         <tr key={l.id}>
                           <td className="py-2 px-3 text-slate-800">{l.description}</td>
                           <td className="py-2 px-3 text-center text-slate-600">{l.quantity}</td>
-                          <td className="py-2 px-3 text-right text-slate-600">${l.unitPrice.toFixed(2)}</td>
-                          <td className="py-2 px-3 text-right font-semibold text-slate-900">${l.lineTotal.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right text-slate-600">{formatCurrency(l.unitPrice)}</td>
+                          <td className="py-2 px-3 text-right font-semibold text-slate-900">{formatCurrency(l.lineTotal)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -150,12 +149,14 @@ export default function Billing() {
               <div className="p-4 bg-slate-50 rounded-xl flex items-center justify-between text-sm">
                 <div>
                   <span className="text-slate-500">Paid Amount: </span>
-                  <span className="font-semibold text-emerald-600">${selectedInvoice.paidAmount.toFixed(2)}</span>
+                  <span className="font-semibold text-emerald-600">{formatCurrency(selectedInvoice.paidAmount)}</span>
                 </div>
                 <div>
                   <span className="text-slate-500">Remaining Due: </span>
                   <span className="font-bold text-red-600 text-base">
-                    ${(selectedInvoice.totalAmount - selectedInvoice.paidAmount).toFixed(2)}
+                    {formatCurrency(
+                      selectedInvoice.totalAmount - selectedInvoice.paidAmount
+                    )}
                   </span>
                 </div>
               </div>
@@ -169,7 +170,7 @@ export default function Billing() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Pay Amount ($)</label>
+                      <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Pay Amount (RWF)</label>
                       <input
                         type="number"
                         step="0.01"
@@ -195,7 +196,9 @@ export default function Billing() {
                     disabled={paying}
                     className="w-full py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow transition disabled:opacity-50"
                   >
-                    {paying ? 'Processing Gateway...' : `Confirm & Pay $${payAmount}`}
+                    {paying
+                      ? 'Processing Gateway...'
+                      : `Confirm & Pay ${formatCurrency(payAmount)}`}
                   </button>
                 </form>
               )}

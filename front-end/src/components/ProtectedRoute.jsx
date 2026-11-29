@@ -8,12 +8,12 @@ import {
 } from 'react-router-dom';
 
 import {
-    LoaderCircle,
     WifiOff,
     RefreshCw,
 } from 'lucide-react';
 
 import { useAuth } from '../services/AuthContext';
+import PageLoader from './ui/PageLoader';
 
 export default function ProtectedRoute({
     permission,
@@ -32,17 +32,12 @@ export default function ProtectedRoute({
 
     if (initializing) {
         return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-                <div
-                    role="status"
-                    className="text-center"
-                >
-                    <LoaderCircle className="w-10 h-10 mx-auto text-brand-600 animate-spin mb-4" />
-
-                    <p className="text-sm font-bold text-slate-700">
-                        Validating your session...
-                    </p>
-                </div>
+            <div className="bg-slate-50">
+                <PageLoader
+                    title="Validating your session..."
+                    message="Please wait while we verify your access permissions."
+                    fullScreen
+                />
             </div>
         );
     }
