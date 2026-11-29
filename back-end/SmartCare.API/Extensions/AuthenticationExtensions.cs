@@ -1,4 +1,6 @@
 using System.Text;
+using System.Security.Claims;
+using SmartCare.Application.Interfaces.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using SmartCare.Domain.Constants;
@@ -36,6 +38,39 @@ public static class AuthenticationExtensions
                     ClockSkew = TimeSpan.FromMinutes(1),
                     RoleClaimType = System.Security.Claims.ClaimTypes.Role,
                     NameClaimType = System.Security.Claims.ClaimTypes.Name
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal;
+                        var name = principal?.Identity?.Name;
+                        if (principal is null || string.IsNullOrWhiteSpace(name) ||
+                            !Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
+                        {
+                            context.Fail("Invalid account identity.");
+                            return;
+                        }
+                        var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+                        var user = await auth.FindByUserNameAsync(name, context.HttpContext.RequestAborted);
+                        if (user is null || !user.IsActive || user.UserId != id)
+                        {
+                            context.Fail("Account unavailable.");
+                            return;
+                        }
+                        // Never grant new privileges to an already issued token.
+                        var permissions = user.Permissions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var roles = user.Roles.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        foreach (var identity in principal.Identities)
+                        {
+                            foreach (var claim in identity.Claims.ToArray())
+                            {
+                                if ((claim.Type == AppPermissions.ClaimType && !permissions.Contains(claim.Value)) ||
+                                    (claim.Type == ClaimTypes.Role && !roles.Contains(claim.Value)))
+                                    identity.RemoveClaim(claim);
+                            }
+                        }
+                    }
                 };
             });
 

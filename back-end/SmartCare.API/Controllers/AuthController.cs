@@ -129,7 +129,7 @@ public sealed class AuthController : ControllerBase
             return Unauthorized();
 
         var user = await _auth.FindByUserNameAsync(_currentUser.UserName, cancellationToken);
-        if (user is null)
+        if (user is null || !user.IsActive)
             return Unauthorized();
 
         return Ok(ToSummary(user));

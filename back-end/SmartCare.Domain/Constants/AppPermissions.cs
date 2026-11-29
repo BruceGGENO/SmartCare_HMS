@@ -58,6 +58,24 @@ public static class AppPermissions
 
     public const string ForecastRead = "forecast.read";
 
+    public const string StaffRead = "staff.read";
+    public const string StaffCreate = "staff.create";
+    public const string StaffUpdate = "staff.update";
+    public const string StaffStatusManage = "staff.status.manage";
+    public const string DepartmentsRead = "departments.read";
+    public const string DepartmentsManage = "departments.manage";
+    public const string UsersRead = "users.read";
+    public const string UsersCreate = "users.create";
+    public const string UsersUpdate = "users.update";
+    public const string UsersStatusManage = "users.status.manage";
+    public const string UsersPasswordReset = "users.password.reset";
+    public const string UsersRolesManage = "users.roles.manage";
+    public const string RolesRead = "roles.read";
+    public const string RolesCreate = "roles.create";
+    public const string RolesUpdate = "roles.update";
+    public const string RolesPermissionsManage = "roles.permissions.manage";
+    public const string PermissionsRead = "permissions.read";
+
     public static readonly IReadOnlyList<string> All =
     [
         AuditRead, OutboxRead, DocumentsUpload, DocumentsRead,
@@ -72,6 +90,23 @@ public static class AppPermissions
         BedsRead, BedsAssign,
         DischargeRead, DischargeWrite,
         WaitingRead, WaitingManage,
-        ForecastRead
+        ForecastRead,
+        StaffRead,
+        StaffCreate,
+        StaffUpdate,
+        StaffStatusManage,
+        DepartmentsRead,
+        DepartmentsManage,
+        UsersRead,
+        UsersCreate,
+        UsersUpdate,
+        UsersStatusManage,
+        UsersPasswordReset,
+        UsersRolesManage,
+        RolesRead,
+        RolesCreate,
+        RolesUpdate,
+        RolesPermissionsManage,
+        PermissionsRead
     ];
 }
