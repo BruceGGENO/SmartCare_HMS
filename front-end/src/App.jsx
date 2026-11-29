@@ -40,7 +40,15 @@ import Outbox from './pages/Outbox';
 import AccessDenied from './pages/AccessDenied';
 import Dashboard from './pages/Dashboard';
 
+import AdminDirectory from './pages/admin/AdminDirectory';
+
 const protectedPages = [
+  { path: '/admin/staff', Component: () => <AdminDirectory module="staff" /> },
+  { path: '/admin/departments', Component: () => <AdminDirectory module="departments" /> },
+  { path: '/admin/users', Component: () => <AdminDirectory module="users" /> },
+  { path: '/admin/roles', Component: () => <AdminDirectory module="roles" /> },
+  { path: '/admin/permissions', Component: () => <AdminDirectory module="permissions" /> },
+
   { path: '/patients', Component: Patients },
   { path: '/appointments', Component: Appointments },
   { path: '/beds', Component: Beds },

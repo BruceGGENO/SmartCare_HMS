@@ -121,6 +121,16 @@ export default function Layout() {
       ],
     },
     {
+      label: 'Administration',
+      items: [
+        { name: 'Staff Management', path: '/admin/staff', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Departments', path: '/admin/departments', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'User Management', path: '/admin/users', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Role Management', path: '/admin/roles', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Permission Catalog', path: '/admin/permissions', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+      ],
+    },
+    {
       label: 'Clinical & Patient Care',
       items: [
         { name: 'Patients & EHR', path: '/patients', icon: UserCheck, color: 'text-blue-600 bg-blue-50' },
