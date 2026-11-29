@@ -26,6 +26,7 @@ public sealed class DocumentsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = "documents.upload")]
     [RequestSizeLimit(RequestLimitBytes)]
     [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
@@ -68,6 +69,7 @@ public sealed class DocumentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Policy = "documents.read")]
     [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetMetadata(Guid id, CancellationToken cancellationToken)
@@ -77,6 +79,7 @@ public sealed class DocumentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}/download")]
+    [Authorize(Policy = "documents.read")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)

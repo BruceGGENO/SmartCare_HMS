@@ -8,7 +8,7 @@ namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = $"{AppRoles.SuperAdmin},{AppRoles.HospitalAdmin}")]
+[Authorize(Policy = AppPermissions.AuditRead)]
 public sealed class AuditController : ControllerBase
 {
     private readonly IAuditLogger _audit;

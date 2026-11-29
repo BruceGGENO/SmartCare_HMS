@@ -267,41 +267,18 @@ export default function Home() {
     setLoginError('');
   };
 
-  // Handle public appointment booking
+  // Public booking and payment require dedicated verified public APIs.
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
-    setBookingLoading(true);
-
-    // Generate easy-to-read check-in code for rural patients
-    const generatedCode = 'SC-' + Math.floor(1000 + Math.random() * 9000);
-
-    try {
-      // Try posting to API if available
-      await api.post('/appointments', {
-        patientName,
-        phone: patientPhone,
-        department: bookingDept,
-        doctorName: bookingDoctor,
-        slotTimeUtc: new Date(`${bookingDate}T09:00:00Z`).toISOString(),
-        checkInCode: generatedCode
-      });
-    } catch {
-      // If offline / local mock, still succeed gracefully for optimal UX!
-    } finally {
-      setConfirmedCode(generatedCode);
-      setBookingLoading(false);
-      setBookingStep(3);
-    }
+    setConfirmedCode(null);
+    setBookingLoading(false);
+    window.alert('Online booking is not available yet. Please contact reception to arrange an appointment.');
   };
-
-  // Handle bill payment
   const handlePaySubmit = async (e) => {
     e.preventDefault();
-    setPayLoading(true);
-    setTimeout(() => {
-      setPayLoading(false);
-      setPaySuccess(true);
-    }, 1200);
+    setPayLoading(false);
+    setPaySuccess(false);
+    window.alert('Online payment is not available yet. Please contact the billing office.');
   };
 
   return (

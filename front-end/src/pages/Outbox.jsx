@@ -3,16 +3,17 @@ import api from '../services/api';
 import { Mail, MessageSquare, Send, CheckCircle2, Search, Clock } from 'lucide-react';
 
 export default function Outbox() {
+  const [error,setError]=useState('');
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterChannel, setFilterChannel] = useState('');
 
   const loadOutbox = async () => {
     try {
-      const res = await api.get('/outbox');
+      const res = await api.get('/auth/outbox');
       setMessages(res.data);
     } catch (err) {
-      console.error(err);
+      setError("Unable to load outbox records.");
     } finally {
       setLoading(false);
     }
@@ -27,7 +28,7 @@ export default function Outbox() {
     : messages;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6">{error && <p role="alert">{error}</p>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -72,7 +73,7 @@ export default function Outbox() {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="p-8 text-center text-xs text-slate-400">No dispatched outbox records found.</td>
+                  <td colSpan="5" className="p-8 text-center text-xs text-slate-400">No outbox records found.</td>
                 </tr>
               ) : (
                 filtered.map((m) => (

@@ -1,3 +1,4 @@
+import ReportPanel, {downloadCsv} from '../components/ReportPanel';
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { useAuth } from '../services/AuthContext';
@@ -11,7 +12,7 @@ export default function Revenue() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [newPkg, setNewPkg] = useState({
-    patientId: 1,
+    patientId: '',
     patientName: '',
     patientMrn: '',
     packageName: '',
@@ -45,9 +46,9 @@ export default function Revenue() {
   const handlePurchase = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/revenue/packages/purchase', newPkg);
+      await api.post('/revenue/packages', {patientId:Number(newPkg.patientId),packageName:newPkg.packageName,totalSessions:Number(newPkg.totalSessions),totalAmount:Number(newPkg.totalAmount)});
       setShowModal(false);
-      setNewPkg({ patientId: 1, patientName: '', patientMrn: '', packageName: '', totalSessions: 5, totalAmount: 250 });
+      setNewPkg({ patientId: '', patientName: '', patientMrn: '', packageName: '', totalSessions: 5, totalAmount: 250 });
       loadData();
     } catch (err) {
       alert(err.response?.data?.message || 'Purchase failed');
@@ -67,7 +68,7 @@ export default function Revenue() {
 
   const handleExportCsv = async () => {
     try {
-      const res = await api.get('/revenue/export/csv', { responseType: 'blob' });
+      const res = await api.get('/revenue/export', { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -75,6 +76,7 @@ export default function Revenue() {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      URL.revokeObjectURL(url);
     } catch (err) {
       alert('Export failed');
     }
@@ -82,6 +84,7 @@ export default function Revenue() {
 
   return (
     <div className="space-y-8">
+      <ReportPanel endpoint="/revenue/summary">{data=>{const metrics=[['Prepaid cash collected',data.totalCashCollected],['Recognized revenue',data.totalEarnedRevenue],['Deferred revenue',data.totalDeferredRevenue]];return <><h2 className="font-bold text-lg">Prepaid revenue report</h2><p className="text-sm text-slate-500">All-time prepaid packages only; not total hospital income.</p><div className="grid sm:grid-cols-3 gap-3">{metrics.map(([label,value])=><div key={label} className="bg-slate-50 rounded-xl p-4"><p className="text-sm">{label}</p><p className="text-xl font-bold">{formatCurrency(value)}</p></div>)}</div><p className="text-sm">Sessions consumed: {data.totalSessionsConsumed} / {data.totalSessionsSold}</p><button className="text-brand-700 font-semibold" onClick={()=>downloadCsv('prepaid-summary.csv',[['Metric','RWF'],...metrics])}>Export aggregate CSV (no patient identifiers)</button></>}}</ReportPanel>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Revenue vs. Usage Accounting (MOD-12)</h1>
@@ -95,7 +98,7 @@ export default function Revenue() {
             <Download className="w-4 h-4 text-slate-500" />
             <span>Reconciliation CSV</span>
           </button>
-          {hasPermission('revenue.manage') && (
+          {hasPermission('revenue.purchase') && (
             <button
               onClick={() => setShowModal(true)}
               className="flex items-center gap-2 px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow-sm transition"
@@ -155,7 +158,7 @@ export default function Revenue() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {packages.map(p => (
-                <tr key={p.id} className="hover:bg-slate-50/50">
+                <tr key={p.packageId} className="hover:bg-slate-50/50">
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-slate-900">{p.patientName}</p>
                     <p className="text-xs text-slate-400">{p.patientMrn}</p>
@@ -168,9 +171,9 @@ export default function Revenue() {
                   <td className="py-3.5 px-4 text-right font-mono font-semibold text-emerald-600">{formatCurrency(p.earnedRevenue)}</td>
                   <td className="py-3.5 px-4 text-right font-mono font-semibold text-amber-600">{formatCurrency(p.deferredRevenue)}</td>
                   <td className="py-3.5 px-4 text-right">
-                    {hasPermission('revenue.manage') && p.remainingSessions > 0 ? (
+                    {hasPermission('revenue.consume') && p.remainingSessions > 0 ? (
                       <button
-                        onClick={() => handleConsume(p.id)}
+                        onClick={() => handleConsume(p.packageId)}
                         className="px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-lg text-xs font-semibold"
                       >
                         + Consume Session
@@ -193,14 +196,14 @@ export default function Revenue() {
             <h3 className="text-lg font-bold text-slate-900 mb-4">Sell Treatment Package</h3>
             <form onSubmit={handlePurchase} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Patient Name</label>
+                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Patient ID</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Eric Mugabe"
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
-                  value={newPkg.patientName}
-                  onChange={e => setNewPkg({ ...newPkg, patientName: e.target.value })}
+                  value={newPkg.patientId}
+                  onChange={e => setNewPkg({ ...newPkg, patientId: Number(e.target.value) })}
                 />
               </div>
               <div>
