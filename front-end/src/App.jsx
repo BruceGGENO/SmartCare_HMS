@@ -1,7 +1,26 @@
+
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './services/AuthContext';
+
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router-dom';
+
+import {
+  AuthProvider,
+  useAuth,
+} from './services/AuthContext';
+
+import {
+  ROUTE_PERMISSIONS,
+  getHomeRoute,
+} from './config/routePermissions';
+
+import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
+
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Patients from './pages/Patients';
@@ -18,27 +37,51 @@ import Portal from './pages/Portal';
 import Documents from './pages/Documents';
 import Audit from './pages/Audit';
 import Outbox from './pages/Outbox';
+import AccessDenied from './pages/AccessDenied';
 
-const ProtectedRoute = ({ children }) => {
+const protectedPages = [
+  { path: '/patients', Component: Patients },
+  { path: '/appointments', Component: Appointments },
+  { path: '/beds', Component: Beds },
+  { path: '/waiting-room', Component: WaitingRoom },
+  { path: '/discharge', Component: Discharge },
+  { path: '/pharmacy', Component: Pharmacy },
+  { path: '/lab', Component: Lab },
+  { path: '/billing', Component: Billing },
+  { path: '/revenue', Component: Revenue },
+  { path: '/occupancy', Component: Occupancy },
+  { path: '/portal', Component: Portal },
+  { path: '/documents', Component: Documents },
+  { path: '/audit', Component: Audit },
+  { path: '/outbox', Component: Outbox },
+];
+
+function DashboardRedirect() {
   const { user } = useAuth();
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  return children;
-};
+
+  return (
+    <Navigate
+      to={getHomeRoute(user)}
+      replace
+    />
+  );
+}
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          {/* Public Hospital Portal (Inspired by Dribbble Design) */}
+
+          {/* Public pages */}
           <Route path="/" element={<Home />} />
-          
-          {/* Direct Staff Sign-In */}
-          <Route path="/login" element={<Login />} />
-          
-          {/* Protected Clinical & Administrative Workstation */}
+
+          <Route
+            path="/login"
+            element={<Login />}
+          />
+
+          {/* Authenticated workstation */}
           <Route
             element={
               <ProtectedRoute>
@@ -46,24 +89,49 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route path="/dashboard" element={<Navigate to="/patients" replace />} />
-            <Route path="/patients" element={<Patients />} />
-            <Route path="/appointments" element={<Appointments />} />
-            <Route path="/beds" element={<Beds />} />
-            <Route path="/waiting-room" element={<WaitingRoom />} />
-            <Route path="/discharge" element={<Discharge />} />
-            <Route path="/pharmacy" element={<Pharmacy />} />
-            <Route path="/lab" element={<Lab />} />
-            <Route path="/billing" element={<Billing />} />
-            <Route path="/revenue" element={<Revenue />} />
-            <Route path="/occupancy" element={<Occupancy />} />
-            <Route path="/portal" element={<Portal />} />
-            <Route path="/documents" element={<Documents />} />
-            <Route path="/audit" element={<Audit />} />
-            <Route path="/outbox" element={<Outbox />} />
+
+            <Route
+              path="/dashboard"
+              element={<DashboardRedirect />}
+            />
+
+            <Route
+              path="/access-denied"
+              element={<AccessDenied />}
+            />
+
+            {protectedPages.map(
+              ({ path, Component }) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    ROUTE_PERMISSIONS[path] ? (
+                      <ProtectedRoute
+                        permission={
+                          ROUTE_PERMISSIONS[path]
+                        }
+                      >
+                        <Component />
+                      </ProtectedRoute>
+                    ) : (
+                      <Navigate
+                        to="/access-denied"
+                        replace
+                      />
+                    )
+                  }
+                />
+              )
+            )}
+
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route
+            path="*"
+            element={<Navigate to="/" replace />}
+          />
+
         </Routes>
       </BrowserRouter>
     </AuthProvider>

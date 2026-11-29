@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import ApiConnectionStatus from './ApiConnectionStatus';
+import { canAccessRoute } from '../config/routePermissions';
 import {
   Calendar,
   CreditCard,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react';
 
 export default function Layout() {
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -62,7 +63,6 @@ export default function Layout() {
     }
   ];
 
-  const isPrivileged = user?.roles?.includes('Super Admin') || user?.roles?.includes('Hospital Admin');
 
   const currentPageTitle = navCategories
     .flatMap((c) => c.items)
@@ -119,7 +119,7 @@ export default function Layout() {
           <nav className="flex-1 overflow-y-auto px-4 space-y-5 py-1">
             {navCategories.map((cat, idx) => {
               const visibleItems = cat.items.filter(
-                (item) => isPrivileged || hasPermission(item.perm) || (item.path === '/portal' && user?.roles?.includes('Patient'))
+                item => canAccessRoute(user, item.path)
               );
 
               if (visibleItems.length === 0) return null;
