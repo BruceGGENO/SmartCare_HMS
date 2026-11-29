@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+
+
+@theme {
+    --font-sans: "Plus Jakarta Sans", sans-serif;
+
+    /* Primary brand colors */
+    --color-brand-50: #f0f7ff;
+    --color-brand-100: #e0effe;
+    --color-brand-200: #bae0fd;
+    --color-brand-300: #7cc5fb;
+    --color-brand-400: #36a5f7;
+    --color-brand-500: #0c87eb;
+    --color-brand-600: #0066cc;
+    --color-brand-700: #0052a3;
+    --color-brand-800: #034586;
+    --color-brand-900: #083a6f;
+
+    /* Coral accent colors */
+    --color-coral-50: #fff5f5;
+    --color-coral-100: #fed7d7;
+    --color-coral-500: #e53e3e;
+    --color-coral-600: #c53030;
+
+    /* Original custom shadows */
+    --shadow-soft: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+    --shadow-card: 0 10px 30px -4px rgba(0, 52, 102, 0.08);
+    --shadow-hover: 0 20px 40px -6px rgba(0, 52, 102, 0.12);
+
+    /* Preserve Tailwind v3 shadow appearance */
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1),
+        0 1px 2px -1px rgb(0 0 0 / 0.1);
+}
+
+@layer base {
+
+    *,
+    ::before,
+    ::after,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+        cursor: pointer;
+    }
+}
+
+
+
+body {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    scroll-behavior: smooth;
+}
+
+
+main .rounded-2xl {
+    border-radius: 1.5rem !important;
+    box-shadow: 0 4px 20px -2px rgba(0, 52, 102, 0.05);
+}
+
+main table thead {
+    background: linear-gradient(to right,
+            #f8fafc,
+            #f0f7ff);
+}
+
+main input,
+main select,
+main textarea {
+    border-radius: 0.875rem !important;
+}
+
+
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
