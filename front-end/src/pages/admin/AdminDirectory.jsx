@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import AccessManagement from './AccessManagement';
 import AdminOperations from './AdminOperations';
 import { Shield } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
@@ -11,6 +12,7 @@ const config = {
  permissions: ['Permission Catalog', ['permissionCode','description']],
 };
 export default function AdminDirectory({ module }) {
+ if (module === 'roles') return <AccessManagement/>;
  return ['staff','departments','users'].includes(module) ? <AdminOperations key={module} module={module}/> : <ReadOnlyDirectory key={module} module={module}/>;
 }
 function ReadOnlyDirectory({ module }) {
