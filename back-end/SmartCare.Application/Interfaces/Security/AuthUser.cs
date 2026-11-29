@@ -10,6 +10,8 @@ public sealed class AuthUser
 
     public bool IsActive { get; set; }
 
+    public long SessionVersion { get; set; }
+
     public int FailedLoginCount { get; set; }
 
     public DateTimeOffset? LockoutEndUtc { get; set; }

@@ -45,7 +45,11 @@ Always pass **`-I`** (QUOTED_IDENTIFIER ON) for filtered indexes.
 | 080 | Waiting room (appointment queue columns) |
 | 085 | Occupancy forecast procs |
 
-`Reset-Database.ps1` skips scripts that are not in the repo yet.
+| 090 | Administration foundation |
+| 095 | Administration operations |
+| 100 | Account session version |
+
+Bootstrap is for new databases only. Do not rerun permission seeds on an initialized database. Apply pending migrations individually with `sqlcmd -E -I -b -i`. Migration 100 invalidates pre-update JWTs; sign in again. Missing required scripts cause bootstrap to fail.
 
 ## 3. Connection string
 

@@ -53,7 +53,9 @@ public static class AuthenticationExtensions
                         }
                         var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
                         var user = await auth.FindByUserNameAsync(name, context.HttpContext.RequestAborted);
-                        if (user is null || !user.IsActive || user.UserId != id)
+                        if (user is null || !user.IsActive || user.UserId != id ||
+                            !long.TryParse(principal.FindFirstValue("session_version"), out var version) ||
+                            version != user.SessionVersion)
                         {
                             context.Fail("Account unavailable.");
                             return;

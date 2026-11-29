@@ -29,16 +29,21 @@ $ordered = @(
     "070_mukunzi_beds.sql",
     "075_mukunzi_discharge.sql",
     "080_mukunzi_waiting.sql",
-    "085_mukunzi_forecast.sql"
+    "085_mukunzi_forecast.sql",
+    "090_admin_foundation.sql",
+    "095_admin_operations.sql",
+    "100_session_version.sql"
 )
 
 Write-Host "Target: $Server / $Database" -ForegroundColor Cyan
 
+# Bootstrap only: rerunning permission seeds can restore revoked grants.
+& sqlcmd -S $Server -d $Database -E -b -Q "IF OBJECT_ID(N'dbo.SchemaMigration',N'U') IS NOT NULL THROW 51201, 'Already initialized; apply numbered migrations individually.', 1;"
+if ($LASTEXITCODE -ne 0) { throw "Bootstrap refused or database unavailable." }
 foreach ($name in $ordered) {
     $path = Join-Path $scriptsRoot $name
     if (-not (Test-Path $path)) {
-        Write-Host "SKIP (not present yet): $name" -ForegroundColor Yellow
-        continue
+        throw "Required migration missing: $name"
     }
     Write-Host "Applying $name ..." -ForegroundColor Green
     & sqlcmd -S $Server -d $Database -E -I -b -i $path
