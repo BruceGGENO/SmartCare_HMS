@@ -61,9 +61,7 @@ export default function Login() {
 
       <div className="max-w-md w-full bg-white rounded-3xl shadow-card p-7 sm:p-9 border border-slate-200/80">
         <div className="text-center mb-7">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white mb-3 shadow-md shadow-brand-500/25">
-            <Activity className="w-7 h-7" />
-          </div>
+          <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-16 h-16 mb-3 object-contain rounded-lg bg-white shrink-0" />
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">SmartCare Hospital</h1>
           <p className="text-xs text-slate-500 font-medium mt-1">Authorized Clinical & Administrative Workstation</p>
         </div>

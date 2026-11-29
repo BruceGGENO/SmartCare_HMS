@@ -272,13 +272,13 @@ export default function Home() {
     e.preventDefault();
     setConfirmedCode(null);
     setBookingLoading(false);
-    window.alert('Online booking is not available yet. Please contact reception to arrange an appointment.');
+    window.alert('Online booking is not available yet. Please contact reception at +250 788 725 001 to arrange an appointment.');
   };
   const handlePaySubmit = async (e) => {
     e.preventDefault();
     setPayLoading(false);
     setPaySuccess(false);
-    window.alert('Online payment is not available yet. Please contact the billing office.');
+    window.alert('Online payment is not available yet. Please contact the hospital at +250 788 725 001 for billing assistance.');
   };
 
   return (
@@ -296,11 +296,11 @@ export default function Home() {
               24/7 Emergency Care:
             </span>
             <a
-              href="tel:+250780000000"
+              href="tel:+250788725001"
               className="font-bold text-white hover:text-brand-300 transition flex items-center gap-1 text-xs"
             >
               <PhoneCall className="w-3.5 h-3.5 text-red-400" />
-              +250 780 000 000 / Toll Free 912
+              +250 788 725 001
             </a>
           </div>
 
@@ -354,9 +354,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-8 h-20 flex items-center justify-between gap-4">
           {/* Hospital Logo */}
           <div className="flex items-center gap-3.5 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center shadow-md shadow-brand-500/25">
-              <Activity className="w-7 h-7" />
-            </div>
+            <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-12 h-12 object-contain rounded-lg bg-white shrink-0" />
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-slate-900 text-xl tracking-tight">SmartCare</span>
@@ -477,8 +475,8 @@ export default function Home() {
                   <div>
                     <p className="text-xs font-bold text-slate-900">Need Immediate Help?</p>
                     <p className="text-[11px] text-slate-500">Emergency team is available 24/7</p>
-                    <a href="tel:+250780000000" className="text-sm font-extrabold text-rose-600 hover:underline">
-                      +250 780 000 000
+                    <a href="tel:+250788725001" className="text-sm font-extrabold text-rose-600 hover:underline">
+                      +250 788 725 001
                     </a>
                   </div>
                 </div>
@@ -772,9 +770,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <div className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold">
-                <Activity className="w-5 h-5" />
-              </div>
+              <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-8 h-8 object-contain rounded-lg bg-white shrink-0" />
               <span className="text-base font-bold text-white">SmartCare Hospital</span>
             </div>
             <p className="text-xs leading-relaxed text-slate-400">
@@ -797,8 +793,8 @@ export default function Home() {
             <ul className="space-y-2">
               <li><button onClick={() => setActiveModal('login')} className="hover:text-white">Patient Micro-Portal</button></li>
               <li><button onClick={() => setActiveModal('book')} className="hover:text-white">Instant Check-in Pass</button></li>
-              <li><span>Emergency Hotline: Toll Free 912</span></li>
-              <li><span>Ambulance Dispatch: +250 780 000 000</span></li>
+              <li><span>Hospital contact: +250 788 725 001</span></li>
+              <li><span>Ambulance Dispatch: +250 788 725 001</span></li>
             </ul>
           </div>
 

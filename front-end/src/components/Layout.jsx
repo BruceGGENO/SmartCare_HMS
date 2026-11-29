@@ -192,9 +192,7 @@ export default function Layout() {
           {/* Brand Header */}
           <div className="h-20 flex items-center justify-between px-6 border-b border-slate-100 shrink-0">
             <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-700 to-brand-500 text-white flex items-center justify-center font-bold shadow-md shadow-brand-500/25">
-                <Activity className="w-5 h-5" />
-              </div>
+              <img src={`${import.meta.env.BASE_URL}smartcare-logo.svg`} alt="SmartCare logo" className="w-10 h-10 object-contain rounded-lg bg-white shrink-0" />
               <div>
                 <div className="flex items-center gap-1">
                   <span className="font-extrabold text-slate-900 text-base tracking-tight">SmartCare</span>
