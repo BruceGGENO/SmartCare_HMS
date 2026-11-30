@@ -14,7 +14,31 @@ public sealed class PublicServicesController(ISqlExecutor sql, IPasswordHasher p
     static Dictionary<string,object?> P(params (string,object?)[] args) => args.ToDictionary(x=>x.Item1,x=>x.Item2);
     static string Hash(string code)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code.Trim())));
     static string Code()=>Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-    async Task<IActionResult> Run(Func<Task<object?>> work){try{return Ok(await work());}catch(SqlException e) when(e.Number is 51300 or 2601 or 2627 or 547){return Conflict(new {message="Request unavailable or conflicts with an existing record. Contact reception if needed."});}}
+    async Task<IActionResult> Run(Func<Task<object?>> work)
+    {
+        try
+        {
+            return Ok(await work());
+        }
+        catch (SqlException e) when (
+            e.Number is 51300 or 2601 or 2627 or 547)
+        {
+#if DEBUG
+            Console.WriteLine("========================================");
+            Console.WriteLine("PUBLIC SERVICES SQL ERROR");
+            Console.WriteLine($"Error Number: {e.Number}");
+            Console.WriteLine($"Error Message: {e.Message}");
+            Console.WriteLine($"Procedure: {e.Procedure}");
+            Console.WriteLine($"Line Number: {e.LineNumber}");
+            Console.WriteLine("========================================");
+#endif
+
+            return Conflict(new
+            {
+                message = "Request unavailable or conflicts with an existing record. Contact reception if needed."
+            });
+        }
+    }
     [HttpGet("doctors"),AllowAnonymous]
     public async Task<IActionResult> Doctors(CancellationToken ct)=>Ok(await sql.QueryAsync("dbo.sp_PublicDoctors",r=>new {userId=r.GetGuid(0),name=r.GetString(1),department=r.GetString(2),specialty=r.GetString(3),startHour=r.GetInt32(4),endHour=r.GetInt32(5)},null,ct));
     public record DoctorInput(Guid UserId,[Required,StringLength(100)] string Specialty,[Range(0,23)] int StartHour,[Range(1,24)] int EndHour);
