@@ -37,10 +37,10 @@ SmartCare HMS is a full-stack web application designed to improve hospital opera
 | Team Member | Responsibility |
 |---|---|
 | Mukunzi Jonathan | Team Leader and Back-end Lead |
-| Mugeni Raissa | Back-end Developer |
+| Mugeni Raissa | Database Developer and QA Lead |
 | Geno Bruce | Front-end Lead |
 | Cyitatire Uwonizeye Arthur | Front-end Developer |
-| Ntarindwa Mugisha Elvin | Database Developer and QA Lead |
+| Ntarindwa Mugisha Elvin | Database Developer |
 
 
 
