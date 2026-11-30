@@ -6,7 +6,7 @@
                                  }
                 },
     "ConnectionStrings":  {
-                              "DefaultConnection":  "Server=localhost\\SQLEXPRESS;Database=SmartCareHMS_YourName;Trusted_Connection=True;TrustServerCertificate=True"
+                              "DefaultConnection":  "Server=localhost\\SQLEXPRESS;Database=SmartCareHMS_Mukunzi;Trusted_Connection=True;TrustServerCertificate=True"
                           },
     "Jwt":  {
                 "Issuer":  "SmartCare.API",

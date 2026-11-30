@@ -5,7 +5,6 @@ using SmartCare.Application.DTOs.Requests;
 using SmartCare.Application.DTOs.Responses;
 using SmartCare.Application.Interfaces.Security;
 using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
 
 namespace SmartCare.API.Controllers;
 
@@ -14,35 +13,23 @@ namespace SmartCare.API.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly IAuthService _auth;
-    private readonly IOtpService _otp;
     private readonly IJwtTokenService _tokens;
     private readonly ICurrentUser _currentUser;
-    private readonly IWebHostEnvironment _env;
     private readonly IAuditLogger _audit;
     private readonly IValidator<LoginRequest> _loginValidator;
-    private readonly IValidator<OtpRequest> _otpRequestValidator;
-    private readonly IValidator<OtpLoginRequest> _otpLoginValidator;
 
     public AuthController(
         IAuthService auth,
-        IOtpService otp,
         IJwtTokenService tokens,
         ICurrentUser currentUser,
-        IWebHostEnvironment env,
         IAuditLogger audit,
-        IValidator<LoginRequest> loginValidator,
-        IValidator<OtpRequest> otpRequestValidator,
-        IValidator<OtpLoginRequest> otpLoginValidator)
+        IValidator<LoginRequest> loginValidator)
     {
         _auth = auth;
-        _otp = otp;
         _tokens = tokens;
         _currentUser = currentUser;
-        _env = env;
         _audit = audit;
         _loginValidator = loginValidator;
-        _otpRequestValidator = otpRequestValidator;
-        _otpLoginValidator = otpLoginValidator;
     }
 
     [HttpPost("login")]
@@ -56,7 +43,7 @@ public sealed class AuthController : ControllerBase
         if (!validation.IsValid)
             return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
 
-                var result = await _auth.LoginAsync(request.UserName, request.Password, cancellationToken);
+        var result = await _auth.LoginAsync(request.UserName, request.Password, cancellationToken);
         await _audit.LogAsync(new AuditEvent
         {
             Action = "Auth.Login",

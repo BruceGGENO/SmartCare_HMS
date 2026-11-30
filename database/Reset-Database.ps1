@@ -35,7 +35,8 @@ $ordered = @(
     "100_session_version.sql",
     "110_finance_pharmacy_integrity.sql",
     "120_reporting_forecast.sql",
-    "130_public_services.sql"
+    "130_public_services.sql",
+    "135_demo_public_doctors.sql"
 )
 
 Write-Host "Target: $Server / $Database" -ForegroundColor Cyan

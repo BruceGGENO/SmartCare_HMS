@@ -33,6 +33,7 @@ GO
 :r .\scripts\110_finance_pharmacy_integrity.sql
 :r .\scripts\120_reporting_forecast.sql
 :r .\scripts\130_public_services.sql
+:r .\scripts\135_demo_public_doctors.sql
 
 PRINT N'=== SmartCare HMS reset_and_seed finished ===';
 PRINT N'Next: set ConnectionStrings:DefaultConnection and run the API (demo users/data seed on startup).';

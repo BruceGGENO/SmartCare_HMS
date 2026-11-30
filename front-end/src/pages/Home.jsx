@@ -193,7 +193,13 @@ export default function Home() {
     e.preventDefault();
     setPayLoading(false);
     setPaySuccess(false);
-    window.alert('Online payment is not available yet. Please contact the hospital at +250 788 725 001 for billing assistance.');
+    // Public MoMo is not a live gateway. Demo payments use the staff Billing module
+    // (PaymentGatewayStub) — no real money is charged.
+    window.alert(
+      'Public online MoMo is a demo stub (no real charge).\n\n' +
+        'For the presentation: Staff Login as billing / admin → Billing & Invoices → create invoice → Record payment (MobileMoney).\n\n' +
+        'Or call reception: +250 788 725 001'
+    );
   };
 
   return (
