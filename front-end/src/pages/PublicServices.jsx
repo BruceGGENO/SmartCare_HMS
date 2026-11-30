@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../services/AuthContext';
 
@@ -19,7 +19,8 @@ function apiError(err, fallback = 'Request failed') {
 }
 
 export default function PublicServices({ mode = 'doctors', embedded = false }) {
-  const { user } = useAuth();
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
   const [doctors, setDoctors] = useState([]);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
@@ -97,6 +98,20 @@ export default function PublicServices({ mode = 'doctors', embedded = false }) {
       }
 
       const r = await api.post(`${base}/${path}`, body);
+      if (mode === 'register') {
+        setResult(r.data?.mrn || 'Registration successful');
+        try {
+          const authResult = await login(f.userName, f.password);
+          if (authResult?.success) {
+            navigate('/portal', { replace: true });
+            return;
+          }
+        } catch {
+          // Registration succeeded; manual sign-in remains available.
+        }
+        setError('Your account was created successfully. Please sign in to access your patient portal.');
+        return;
+      }
       setResult(
         r.data.code ||
           r.data.pass ||
@@ -326,7 +341,7 @@ export default function PublicServices({ mode = 'doctors', embedded = false }) {
                 </>
               )}
               <p className="text-sm">
-                Demo doctors already seeded: <code>doctor</code>, <code>doctor.cardio</code>,{' '}
+                Demo doctor accounts (when seeded): <code>doctor</code>, <code>doctor.cardio</code>,{' '}
                 <code>doctor.pedia</code>. To publish another: Admin → Users (copy Doctor user GUID)
                 → Publish doctor profile here. Permissions: staff.update / patients.register /
                 beds.assign.
@@ -335,7 +350,7 @@ export default function PublicServices({ mode = 'doctors', embedded = false }) {
           )}
 
           <button
-            disabled={busy}
+            disabled={busy || (mode === 'register' && Boolean(result))}
             className="bg-brand-600 text-white rounded-xl px-5 py-3 font-bold disabled:opacity-50"
           >
             {busy ? 'Submitting…' : 'Submit'}
