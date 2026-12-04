@@ -78,6 +78,38 @@ export function formatDateTime(value) {
     }).format(date);
 }
 
+export function formatTime(value) {
+    const date = toValidDate(value);
+
+    if (!date) return '—';
+
+    return new Intl.DateTimeFormat(LOCALE, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: TIME_ZONE,
+    }).format(date);
+}
+
+/**
+ * Groups rows by formatted date so repeated dates are displayed once per group.
+ */
+export function groupByDate(rows, getDateValue) {
+    const groups = [];
+    const indexByLabel = new Map();
+
+    for (const row of rows || []) {
+        const label = formatDate(getDateValue(row));
+        if (!indexByLabel.has(label)) {
+            indexByLabel.set(label, groups.length);
+            groups.push({ dateLabel: label, items: [] });
+        }
+        groups[indexByLabel.get(label)].items.push(row);
+    }
+
+    return groups;
+}
+
 export function formatPercentage(value, decimals = 1) {
     const number = toValidNumber(value);
 

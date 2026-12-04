@@ -22,23 +22,35 @@ const ToastContext = createContext(null);
 const variants = {
     success: {
         icon: CheckCircle2,
-        style: 'bg-emerald-50 text-emerald-600',
-        border: 'border-emerald-200',
+        card: 'bg-emerald-600 text-white border-emerald-700',
+        style: 'bg-emerald-500/40 text-white',
+        titleColor: 'text-white',
+        bodyColor: 'text-emerald-50',
+        closeColor: 'text-emerald-100 hover:text-white',
     },
     error: {
         icon: AlertCircle,
+        card: 'bg-white border-rose-200',
         style: 'bg-rose-50 text-rose-600',
-        border: 'border-rose-200',
+        titleColor: 'text-slate-900',
+        bodyColor: 'text-slate-600',
+        closeColor: 'text-slate-500 hover:text-slate-800',
     },
     warning: {
         icon: AlertTriangle,
+        card: 'bg-white border-amber-200',
         style: 'bg-amber-50 text-amber-600',
-        border: 'border-amber-200',
+        titleColor: 'text-slate-900',
+        bodyColor: 'text-slate-600',
+        closeColor: 'text-slate-500 hover:text-slate-800',
     },
     info: {
         icon: Info,
+        card: 'bg-white border-brand-200',
         style: 'bg-brand-50 text-brand-600',
-        border: 'border-brand-200',
+        titleColor: 'text-slate-900',
+        bodyColor: 'text-slate-600',
+        closeColor: 'text-slate-500 hover:text-slate-800',
     },
 };
 
@@ -129,7 +141,7 @@ export function ToastProvider({ children }) {
                                     ? 'alert'
                                     : 'status'
                             }
-                            className={`bg-white border ${variant.border} rounded-2xl shadow-card p-4 flex items-start gap-3`}
+                            className={`border ${variant.card} rounded-2xl shadow-xl p-4 flex items-start gap-3`}
                         >
                             <div
                                 className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${variant.style}`}
@@ -141,11 +153,11 @@ export function ToastProvider({ children }) {
                             </div>
 
                             <div className="flex-1 min-w-0">
-                                <p className="text-sm font-bold text-slate-900 capitalize">
+                                <p className={`text-sm font-bold capitalize ${variant.titleColor}`}>
                                     {item.type}
                                 </p>
 
-                                <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">
+                                <p className={`text-xs mt-1 leading-relaxed break-words ${variant.bodyColor}`}>
                                     {item.message}
                                 </p>
                             </div>
@@ -154,7 +166,7 @@ export function ToastProvider({ children }) {
                                 type="button"
                                 aria-label="Dismiss notification"
                                 onClick={() => dismiss(item.id)}
-                                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+                                className={`${variant.closeColor} p-1 rounded-lg`}
                             >
                                 <X className="w-4 h-4" />
                             </button>

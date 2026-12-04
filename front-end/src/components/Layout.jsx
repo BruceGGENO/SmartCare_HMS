@@ -6,6 +6,7 @@ import React, {
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import ApiConnectionStatus from './ApiConnectionStatus';
+import AccessibilityControls from './AccessibilityControls';
 import { canAccessRoute } from '../config/routePermissions';
 import {
   Calendar,
@@ -126,8 +127,7 @@ export default function Layout() {
         { name: 'Staff Management', path: '/admin/staff', icon: Shield, color: 'text-brand-600 bg-brand-50' },
         { name: 'Departments', path: '/admin/departments', icon: Shield, color: 'text-brand-600 bg-brand-50' },
         { name: 'User Management', path: '/admin/users', icon: Shield, color: 'text-brand-600 bg-brand-50' },
-        { name: 'Role Management', path: '/admin/roles', icon: Shield, color: 'text-brand-600 bg-brand-50' },
-        { name: 'Permission Catalog', path: '/admin/permissions', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Role & Permission Management', path: '/admin/roles', icon: Shield, color: 'text-brand-600 bg-brand-50' },
       ],
     },
     {
@@ -148,15 +148,12 @@ export default function Layout() {
       ]
     },
     {
-      label: 'Financial & Management',
+      label: 'Operations & Management',
       items: [
-        { name: 'Billing & Invoices', path: '/billing', icon: CreditCard, color: 'text-emerald-600 bg-emerald-50' },
-        { name: 'Prepaid Revenue', path: '/revenue', icon: PieChart, color: 'text-sky-600 bg-sky-50' },
         { name: 'Occupancy Forecast', path: '/occupancy', icon: TrendingUp, color: 'text-violet-600 bg-violet-50' },
         { name: 'Patient Micro-Portal', path: '/portal', icon: Smartphone, color: 'text-brand-600 bg-brand-50' },
         { name: 'Document Vault', path: '/documents', icon: FileText, color: 'text-slate-600 bg-slate-100' },
         { name: 'Security Audit Trail', path: '/audit', icon: Shield, color: 'text-orange-600 bg-orange-50' },
-        { name: 'Doctor & Public Services', path: '/admin/public-services', icon: Send, color: 'text-cyan-600 bg-cyan-50' },
       ]
     }
   ];
@@ -347,7 +344,9 @@ export default function Layout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <AccessibilityControls />
+
             <button
               onClick={() => navigate('/')}
               className="text-xs font-bold text-brand-700 hover:text-brand-800 hidden md:flex items-center gap-1.5 bg-brand-50 hover:bg-brand-100 px-4 py-2 rounded-xl border border-brand-200/80 transition"
@@ -361,8 +360,8 @@ export default function Layout() {
         </header>
 
         {/* Page Content */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto">
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8">
+          <div key={location.pathname} className="max-w-7xl mx-auto sc-enter">
             <Outlet />
           </div>
         </main>

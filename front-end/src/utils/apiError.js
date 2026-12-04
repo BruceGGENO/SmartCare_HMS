@@ -56,10 +56,20 @@ export function getApiErrorMessage(
             }
         }
 
+        if (typeof data?.message === 'string' && data.message.trim()) {
+            return data.message.trim();
+        }
+
         return 'Please check the information provided and try again.';
     }
 
     if (status === 409) {
+        if (typeof data?.message === 'string' && data.message.trim()) {
+            return data.message.trim();
+        }
+        if (typeof data?.title === 'string' && data.title.trim()) {
+            return data.title.trim();
+        }
         return 'The operation conflicts with an existing record or its current status.';
     }
 

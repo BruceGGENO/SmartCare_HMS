@@ -2,26 +2,37 @@ import {
     isTokenExpired,
     getTokenPermissions,
 } from '../utils/token';
+import { clearAllApiCache } from './apiCache';
 
-const SESSION_KEYS = Object.freeze({
-    TOKEN: 'smartcare_token',
-    USER: 'smartcare_user',
-});
+const SESSION_HINT_KEY = 'smartcare_session_active';
+
+// Keep access token and user claims in memory only (not localStorage/sessionStorage)
+// so XSS cannot read tokens from Web Storage; page reloads silently refresh via HttpOnly cookie.
+let memoryToken = null;
+let memoryUser = null;
+
+// Clean up any legacy localStorage token keys on load.
+try {
+    localStorage.removeItem('smartcare_token');
+    localStorage.removeItem('smartcare_user');
+} catch {
+    // Ignore storage access errors.
+}
+
+export function hasSessionHint() {
+    try {
+        return localStorage.getItem(SESSION_HINT_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
 
 export function getStoredToken() {
-    return localStorage.getItem(SESSION_KEYS.TOKEN);
+    return memoryToken;
 }
 
 export function getStoredUser() {
-    try {
-        const stored = localStorage.getItem(
-            SESSION_KEYS.USER
-        );
-
-        return stored ? JSON.parse(stored) : null;
-    } catch {
-        return null;
-    }
+    return memoryUser;
 }
 
 export function saveSession(token, user) {
@@ -34,17 +45,29 @@ export function saveSession(token, user) {
         throw new Error('Invalid authentication session.');
     }
 
-    localStorage.setItem(SESSION_KEYS.TOKEN, token);
+    memoryToken = token;
+    memoryUser = user;
 
-    localStorage.setItem(
-        SESSION_KEYS.USER,
-        JSON.stringify(user)
-    );
+    try {
+        localStorage.setItem(SESSION_HINT_KEY, '1');
+    } catch {
+        // Ignore storage access errors.
+    }
 }
 
 export function clearSession() {
-    localStorage.removeItem(SESSION_KEYS.TOKEN);
-    localStorage.removeItem(SESSION_KEYS.USER);
+    memoryToken = null;
+    memoryUser = null;
+
+    try {
+        localStorage.removeItem(SESSION_HINT_KEY);
+        localStorage.removeItem('smartcare_token');
+        localStorage.removeItem('smartcare_user');
+    } catch {
+        // Ignore storage access errors.
+    }
+
+    clearAllApiCache();
 }
 
 export function getStoredSession() {
@@ -57,13 +80,11 @@ export function getStoredSession() {
         !user ||
         !Array.isArray(user.permissions)
     ) {
-        clearSession();
         return null;
     }
 
     return { token, user };
 }
-
 
 export function getEffectiveUser(token, user) {
     if (

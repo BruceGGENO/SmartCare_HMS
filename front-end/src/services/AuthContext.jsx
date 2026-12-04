@@ -10,10 +10,13 @@ import React, {
 
 import api, {
   SESSION_EXPIRED_EVENT,
+  SESSION_REFRESHED_EVENT,
+  refreshAccessToken,
 } from './api';
 
 import {
   getStoredToken,
+  hasSessionHint,
   saveSession,
   clearSession,
   getEffectiveUser,
@@ -72,11 +75,16 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setToken(null);
 
-    const storedToken = getStoredToken();
+    let storedToken = getStoredToken();
 
     if (!storedToken || isTokenExpired(storedToken)) {
-      resetSession();
-      return;
+      if (storedToken || hasSessionHint()) {
+        storedToken = await refreshAccessToken();
+      }
+      if (!storedToken || isTokenExpired(storedToken)) {
+        resetSession();
+        return;
+      }
     }
 
     try {
@@ -152,6 +160,18 @@ export const AuthProvider = ({ children }) => {
         };
       }
 
+      if (response.data?.mfaRequired) {
+        return {
+          success: false,
+          mfaRequired: true,
+          totpSetupUri: response.data.totpSetupUri || null,
+          totpManualKey: response.data.totpManualKey || null,
+          message:
+            response.data.message ||
+            'Privileged accounts require a one-time verification code.',
+        };
+      }
+
       const accessToken =
         response.data.accessToken;
 
@@ -196,6 +216,52 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const verifyMfa = async (userName, code) => {
+    const operation = ++operationRef.current;
+
+    setLoading(true);
+    setInitializing(false);
+    setSessionError(null);
+
+    try {
+      const response = await api.post('/auth/login/mfa', {
+        userName: userName.trim(),
+        code: code.trim(),
+      });
+
+      if (operation !== operationRef.current) {
+        return { success: false, message: 'Verification was cancelled.' };
+      }
+
+      const accessToken = response.data.accessToken;
+      const effectiveUser = getEffectiveUser(accessToken, response.data.user);
+
+      if (!effectiveUser) {
+        return {
+          success: false,
+          message: 'The server returned an invalid session.',
+        };
+      }
+
+      saveSession(accessToken, effectiveUser);
+      setToken(accessToken);
+      setUser(effectiveUser);
+
+      return { success: true, user: effectiveUser };
+    } catch (error) {
+      return {
+        success: false,
+        message:
+          error.response?.data?.message ||
+          (error.response ? 'Verification failed.' : 'Unable to connect to the server.'),
+      };
+    } finally {
+      if (operation === operationRef.current) {
+        setLoading(false);
+      }
+    }
+  };
+
   /**
    * Notify the backend and immediately clear
    * the local authentication session.
@@ -205,17 +271,9 @@ export const AuthProvider = ({ children }) => {
 
     resetSession();
 
-    if (
-      currentToken &&
-      !isTokenExpired(currentToken)
-    ) {
-      // Use a separate request because the local
-      // session has already been cleared.
+    if (currentToken && !isTokenExpired(currentToken)) {
       api.post('/auth/logout', null, {
-        headers: {
-          Authorization:
-            `Bearer ${currentToken}`,
-        },
+        headers: { Authorization: `Bearer ${currentToken}` },
         timeout: 3000,
       }).catch(() => {
         // Local logout remains successful.
@@ -232,6 +290,15 @@ export const AuthProvider = ({ children }) => {
       resetSession();
     };
 
+    const handleRefreshed = event => {
+      const nextToken = event.detail?.token;
+      const nextUser = event.detail?.user;
+      if (nextToken && nextUser) {
+        setToken(nextToken);
+        setUser(nextUser);
+      }
+    };
+
     const handleStorageChange = event => {
       if (
         event.key === 'smartcare_token' ||
@@ -244,6 +311,11 @@ export const AuthProvider = ({ children }) => {
     window.addEventListener(
       SESSION_EXPIRED_EVENT,
       handleExpired
+    );
+
+    window.addEventListener(
+      SESSION_REFRESHED_EVENT,
+      handleRefreshed
     );
 
     window.addEventListener(
@@ -262,6 +334,11 @@ export const AuthProvider = ({ children }) => {
       );
 
       window.removeEventListener(
+        SESSION_REFRESHED_EVENT,
+        handleRefreshed
+      );
+
+      window.removeEventListener(
         'storage',
         handleStorageChange
       );
@@ -276,11 +353,13 @@ export const AuthProvider = ({ children }) => {
 
     let timer;
 
-    const checkExpiration = () => {
+    const checkExpiration = async () => {
       const remaining =
         getTokenRemainingTime(token);
 
       if (remaining <= 0) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) return;
         resetSession();
         return;
       }
@@ -341,6 +420,7 @@ export const AuthProvider = ({ children }) => {
         sessionError,
         isAuthenticated,
         login,
+        verifyMfa,
         logout,
         restoreSession,
         hasPermission,

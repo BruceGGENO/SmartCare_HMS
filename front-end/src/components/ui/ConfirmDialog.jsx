@@ -47,7 +47,7 @@ export default function ConfirmDialog({
                     onCancel?.();
                 }
             }}
-            className="fixed m-auto w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-card backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm"
+            className="fixed m-auto w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-card backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm sc-modal-in"
         >
             <div
                 className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${
