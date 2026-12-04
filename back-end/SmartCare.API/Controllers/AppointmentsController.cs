@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartCare.API.Extensions;
 using SmartCare.Application.DTOs.Requests;
 using SmartCare.Application.DTOs.Responses;
 using SmartCare.Application.Interfaces.Security;
@@ -42,14 +43,17 @@ public sealed class AppointmentsController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<AppointmentResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    public async Task<IActionResult> List(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken)
     {
         Guid? doctorId = _currentUser.HasPermission(AppPermissions.AppointmentsRead) && !_currentUser.HasPermission(AppPermissions.AppointmentsBook)
             ? ParseUserId()
             : null;
 
         var list = await _appointments.ListAsync(doctorId, null, cancellationToken);
-        return Ok(list);
+        return Ok(list.ApplyOptionalPagination(Response, page, pageSize));
     }
 
     [HttpGet("{id:int}")]
@@ -181,7 +185,7 @@ public sealed class AppointmentsController : ControllerBase
 
                 var item = await _appointments.CheckInAsync(request.Code, cancellationToken);
         if (item is null)
-            return NotFound(new ApiMessageResponse { Message = "Code not found, already used, or expired booking." });
+            return NotFound(new ApiMessageResponse { Message = "No active booked appointment found for that phone number." });
 
         await _audit.LogAsync(new AuditEvent
         {

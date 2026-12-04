@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartCare.API.Extensions;
 using SmartCare.Application.DTOs.Requests;
 using SmartCare.Application.DTOs.Responses;
 using SmartCare.Application.Interfaces.Security;
@@ -40,8 +41,12 @@ public sealed class PatientsController : ControllerBase
     [HttpGet]
     [Authorize(Policy = AppPermissions.PatientsRead)]
     [ProducesResponseType(typeof(IReadOnlyList<PatientResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Search([FromQuery] string? q, CancellationToken cancellationToken) =>
-        Ok(await _patients.SearchAsync(q, cancellationToken));
+    public async Task<IActionResult> Search(
+        [FromQuery] string? q,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken) =>
+        Ok((await _patients.SearchAsync(q, cancellationToken)).ApplyOptionalPagination(Response, page, pageSize));
 
     [HttpGet("icd")]
     [Authorize(Policy = AppPermissions.PatientsIcdRead)]

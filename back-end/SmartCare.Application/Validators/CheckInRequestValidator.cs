@@ -7,6 +7,6 @@ public sealed class CheckInRequestValidator : AbstractValidator<CheckInRequest>
 {
     public CheckInRequestValidator()
     {
-        RuleFor(x => x.Code).NotEmpty().Length(8);
+        RuleFor(x => x.Code).NotEmpty().MinimumLength(8).MaximumLength(30);
     }
 }

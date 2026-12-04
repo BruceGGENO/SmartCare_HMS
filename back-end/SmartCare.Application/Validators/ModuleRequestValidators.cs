@@ -27,8 +27,10 @@ public sealed class CreatePrescriptionRequestValidator : AbstractValidator<Creat
     {
         RuleFor(x => x.PatientId).GreaterThan(0);
         RuleFor(x => x.DrugId).GreaterThan(0);
-        RuleFor(x => x.Dose).NotEmpty().MaximumLength(80);
-        RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.Dose).NotEmpty().MinimumLength(2).MaximumLength(80)
+            .WithMessage("Enter a valid dosage (e.g. 500mg twice daily).");
+        RuleFor(x => x.Quantity).GreaterThan(0).LessThanOrEqualTo(500)
+            .WithMessage("Quantity must be between 1 and 500.");
     }
 }
 

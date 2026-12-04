@@ -133,6 +133,10 @@ public sealed class AppointmentService : IAppointmentService
 
             newId = id;
         }
+        catch (SqlException ex) when (ex.Number == 51300)
+        {
+            throw new InvalidOperationException(ex.Message);
+        }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
             throw new InvalidOperationException("That doctor already has a booking in this slot.");
@@ -153,6 +157,10 @@ public sealed class AppointmentService : IAppointmentService
                     ["ScheduledAtUtc"] = DateTime.SpecifyKind(scheduledAtUtc, DateTimeKind.Utc)
                 },
                 cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 51300)
+        {
+            throw new InvalidOperationException(ex.Message);
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {

@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartCare.API.Extensions;
 using SmartCare.Application.DTOs.Requests;
 using SmartCare.Application.DTOs.Responses;
 using SmartCare.Application.Interfaces.Security;
@@ -37,8 +38,11 @@ public sealed class BillingController : ControllerBase
     [HttpGet("invoices/pending")]
     [Authorize(Policy = AppPermissions.BillingRead)]
     [ProducesResponseType(typeof(IReadOnlyList<InvoiceResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListPending(CancellationToken cancellationToken) =>
-        Ok(await _billing.ListPendingAsync(cancellationToken));
+    public async Task<IActionResult> ListPending(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken) =>
+        Ok((await _billing.ListPendingAsync(cancellationToken)).ApplyOptionalPagination(Response, page, pageSize));
 
     [HttpGet("invoices")]
     [Authorize(Policy = AppPermissions.BillingRead)]
@@ -46,8 +50,10 @@ public sealed class BillingController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] int? patientId,
         [FromQuery] string? status,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
         CancellationToken cancellationToken) =>
-        Ok(await _billing.ListAsync(patientId, status, cancellationToken));
+        Ok((await _billing.ListAsync(patientId, status, cancellationToken)).ApplyOptionalPagination(Response, page, pageSize));
 
     [HttpGet("invoices/{id:int}")]
     [Authorize(Policy = AppPermissions.BillingRead)]

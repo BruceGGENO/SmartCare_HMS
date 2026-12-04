@@ -8,6 +8,8 @@ public interface ICurrentUser
 
     string? UserName { get; }
 
+    string? TokenId { get; }
+
     IReadOnlyCollection<string> Roles { get; }
 
     IReadOnlyCollection<string> Permissions { get; }

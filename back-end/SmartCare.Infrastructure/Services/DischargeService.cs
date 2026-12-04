@@ -59,7 +59,7 @@ public sealed class DischargeService : IDischargeService
                 new Dictionary<string, object?> { ["DischargeStepId"] = dischargeStepId }, cancellationToken);
             return rows[0];
         }
-        catch (SqlException ex) when (ex.Number is 50054 or 50055 or 50056)
+        catch (SqlException ex) when (ex.Number is 50054 or 50055 or 50056 or 50059 or 50060)
         {
             throw new InvalidOperationException(ex.Message.Trim());
         }

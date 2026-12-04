@@ -36,13 +36,14 @@ $ordered = @(
     "110_finance_pharmacy_integrity.sql",
     "120_reporting_forecast.sql",
     "130_public_services.sql",
-    "135_demo_public_doctors.sql"
+    "140_refresh_tokens.sql",
+    "150_performance_indexes.sql"
 )
 
 Write-Host "Target: $Server / $Database" -ForegroundColor Cyan
 
 # Bootstrap only: rerunning permission seeds can restore revoked grants.
-& sqlcmd -S $Server -d $Database -E -b -Q "IF OBJECT_ID(N'dbo.SchemaMigration',N'U') IS NOT NULL THROW 51201, 'Already initialized; apply numbered migrations individually.', 1;"
+& sqlcmd -S $Server -d $Database -E -C -b -Q "IF OBJECT_ID(N'dbo.SchemaMigration',N'U') IS NOT NULL THROW 51201, 'Already initialized; apply numbered migrations individually.', 1;"
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap refused or database unavailable." }
 foreach ($name in $ordered) {
     $path = Join-Path $scriptsRoot $name
@@ -50,7 +51,7 @@ foreach ($name in $ordered) {
         throw "Required migration missing: $name"
     }
     Write-Host "Applying $name ..." -ForegroundColor Green
-    & sqlcmd -S $Server -d $Database -E -I -b -i $path
+    & sqlcmd -S $Server -d $Database -E -C -I -b -i $path
     if ($LASTEXITCODE -ne 0) {
         throw "sqlcmd failed on $name (exit $LASTEXITCODE)"
     }

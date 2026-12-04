@@ -22,6 +22,7 @@ BEGIN
             CONSTRAINT PK_Role PRIMARY KEY
     );
 END
+
 GO
 
 IF OBJECT_ID(N'dbo.[User]', N'U') IS NULL

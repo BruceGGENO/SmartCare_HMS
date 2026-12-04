@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<ISqlExecutor>(_ => new SqlExecutor(connectionString));
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IOtpService, OtpService>();
+        services.AddScoped<ITotpService, TotpService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAppointmentService, AppointmentService>();
         services.AddScoped<IPatientService, PatientService>();
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IDischargeService, DischargeService>();
         services.AddScoped<IWaitingService, WaitingService>();
         services.AddScoped<IForecastService, ForecastService>();
+        services.AddScoped<IPublicServicesService, PublicServicesService>();
         services.AddScoped<IAuditLogger, AuditLogger>();
 
         services.AddScoped<SmartCare.Application.Administration.IAdminService, SmartCare.Infrastructure.Administration.AdminService>();

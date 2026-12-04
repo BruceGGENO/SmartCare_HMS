@@ -14,7 +14,18 @@ using SmartCare.Infrastructure.Storage;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
-builder.Services.AddRateLimiter(o=>o.AddPolicy("public-services",ctx=>System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new System.Threading.RateLimiting.FixedWindowRateLimiterOptions{PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0})));
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("public-services", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.AddPolicy("auth", ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.AddOpenApi();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -28,9 +39,12 @@ var uploadsRoot = Path.Combine(
     builder.Environment.ContentRootPath,
     builder.Configuration.GetValue("FileStorage:RootPath", "App_Data/uploads")!);
 var maxFileBytes = builder.Configuration.GetValue("FileStorage:MaxFileBytes", 5 * 1024 * 1024);
+var storageEncryptionSecret =
+    builder.Configuration["FileStorage:EncryptionKey"]
+    ?? builder.Configuration["Jwt:SigningKey"];
 Directory.CreateDirectory(uploadsRoot);
 builder.Services.AddScoped<IFileStorage>(sp =>
-    new LocalFileStorage(sp.GetRequiredService<ISqlExecutor>(), uploadsRoot, maxFileBytes));
+    new LocalFileStorage(sp.GetRequiredService<ISqlExecutor>(), uploadsRoot, maxFileBytes, storageEncryptionSecret));
 
 var app = builder.Build();
 
@@ -46,7 +60,14 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<IRevenueService>().EnsureDemoDataAsync();
 }
 
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseResponseCompression();
 app.UseHttpsRedirection();
 app.UseCors(AuthenticationExtensions.CorsPolicyName);
 app.UseRateLimiter();

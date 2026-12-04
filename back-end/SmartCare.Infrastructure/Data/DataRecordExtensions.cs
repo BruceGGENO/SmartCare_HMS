@@ -4,6 +4,17 @@ namespace SmartCare.Infrastructure.Data;
 
 public static class DataRecordExtensions
 {
+    public static bool HasColumn(this IDataRecord record, string column)
+    {
+        for (var i = 0; i < record.FieldCount; i++)
+        {
+            if (string.Equals(record.GetName(i), column, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     public static T Get<T>(this IDataRecord record, string column)
     {
         var ordinal = record.GetOrdinal(column);

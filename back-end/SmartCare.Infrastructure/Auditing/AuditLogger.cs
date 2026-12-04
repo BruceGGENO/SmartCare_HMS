@@ -1,6 +1,7 @@
 using System.Data.Common;
 using SmartCare.Application.Common;
 using SmartCare.Application.Interfaces.Infrastructure;
+using SmartCare.Application.Interfaces.Security;
 using SmartCare.Application.Interfaces.Services;
 using SmartCare.Infrastructure.Data;
 
@@ -9,10 +10,12 @@ namespace SmartCare.Infrastructure.Auditing;
 public sealed class AuditLogger : IAuditLogger
 {
     private readonly ISqlExecutor _sql;
+    private readonly ICurrentUser _currentUser;
 
-    public AuditLogger(ISqlExecutor sql)
+    public AuditLogger(ISqlExecutor sql, ICurrentUser currentUser)
     {
         _sql = sql;
+        _currentUser = currentUser;
     }
 
     public async Task LogAsync(AuditEvent auditEvent, CancellationToken cancellationToken = default)
@@ -29,7 +32,16 @@ public sealed class AuditLogger : IAuditLogger
         if (auditEvent.OccurredAtUtc == default)
             auditEvent.OccurredAtUtc = DateTimeOffset.UtcNow;
 
-        auditEvent.CorrelationId ??= CorrelationContext.Current;
+        if (string.IsNullOrWhiteSpace(auditEvent.ActorUserId))
+            auditEvent.ActorUserId = _currentUser.UserId;
+
+        if (string.IsNullOrWhiteSpace(auditEvent.CorrelationId))
+        {
+            var raw = !string.IsNullOrWhiteSpace(_currentUser.TokenId)
+                ? $"{_currentUser.TokenId}:{CorrelationContext.Current ?? "req"}"
+                : CorrelationContext.Current;
+            auditEvent.CorrelationId = raw is { Length: > 64 } ? raw[..64] : raw;
+        }
 
         await _sql.ExecuteNonQueryAsync(
             "dbo.sp_WriteAuditLog",

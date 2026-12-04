@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using SmartCare.Application.Interfaces.Infrastructure;
 using SmartCare.Infrastructure.Data;
 
@@ -6,6 +8,10 @@ namespace SmartCare.Infrastructure.Storage;
 
 public sealed class LocalFileStorage : IFileStorage
 {
+    private static readonly byte[] MagicHeader = "SCENC1"u8.ToArray();
+    private const int NonceSize = 12;
+    private const int TagSize = 16;
+
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf", ".jpg", ".jpeg", ".png"
@@ -22,12 +28,16 @@ public sealed class LocalFileStorage : IFileStorage
     private readonly ISqlExecutor _sql;
     private readonly string _rootPath;
     private readonly int _maxFileBytes;
+    private readonly byte[]? _encryptionKey;
 
-    public LocalFileStorage(ISqlExecutor sql, string rootPath, int maxFileBytes)
+    public LocalFileStorage(ISqlExecutor sql, string rootPath, int maxFileBytes, string? encryptionSecret = null)
     {
         _sql = sql;
         _rootPath = rootPath;
         _maxFileBytes = maxFileBytes;
+        _encryptionKey = string.IsNullOrWhiteSpace(encryptionSecret)
+            ? null
+            : SHA256.HashData(Encoding.UTF8.GetBytes(encryptionSecret));
         Directory.CreateDirectory(_rootPath);
     }
 
@@ -63,22 +73,42 @@ public sealed class LocalFileStorage : IFileStorage
         var sizeBytes = 0;
         try
         {
-            await using (var file = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            await using var memory = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await content.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
             {
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await content.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
-                {
-                    sizeBytes += read;
-                    if (sizeBytes > _maxFileBytes)
-                        throw new ArgumentException($"File exceeds the {_maxFileBytes / (1024 * 1024)} MB limit.", nameof(content));
+                sizeBytes += read;
+                if (sizeBytes > _maxFileBytes)
+                    throw new ArgumentException($"File exceeds the {_maxFileBytes / (1024 * 1024)} MB limit.", nameof(content));
 
-                    await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                }
+                await memory.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
             }
 
             if (sizeBytes == 0)
                 throw new ArgumentException("The uploaded file is empty.", nameof(content));
+
+            var plaintext = memory.ToArray();
+            await using (var file = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                if (_encryptionKey is not null)
+                {
+                    var nonce = RandomNumberGenerator.GetBytes(NonceSize);
+                    var tag = new byte[TagSize];
+                    var ciphertext = new byte[plaintext.Length];
+                    using var aes = new AesGcm(_encryptionKey, TagSize);
+                    aes.Encrypt(nonce, plaintext, ciphertext, tag);
+
+                    await file.WriteAsync(MagicHeader, cancellationToken);
+                    await file.WriteAsync(nonce, cancellationToken);
+                    await file.WriteAsync(tag, cancellationToken);
+                    await file.WriteAsync(ciphertext, cancellationToken);
+                }
+                else
+                {
+                    await file.WriteAsync(plaintext, cancellationToken);
+                }
+            }
 
             var document = new StoredDocument
             {
@@ -139,7 +169,25 @@ public sealed class LocalFileStorage : IFileStorage
         if (!File.Exists(fullPath))
             throw new FileNotFoundException("Document file is missing from disk.", fullPath);
 
-        return new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var bytes = await File.ReadAllBytesAsync(fullPath, cancellationToken);
+        if (_encryptionKey is not null &&
+            bytes.Length >= MagicHeader.Length + NonceSize + TagSize &&
+            bytes.AsSpan(0, MagicHeader.Length).SequenceEqual(MagicHeader))
+        {
+            var offset = MagicHeader.Length;
+            var nonce = bytes.AsSpan(offset, NonceSize);
+            offset += NonceSize;
+            var tag = bytes.AsSpan(offset, TagSize);
+            offset += TagSize;
+            var ciphertext = bytes.AsSpan(offset);
+            var plaintext = new byte[ciphertext.Length];
+
+            using var aes = new AesGcm(_encryptionKey, TagSize);
+            aes.Decrypt(nonce, ciphertext, tag, plaintext);
+            return new MemoryStream(plaintext, writable: false);
+        }
+
+        return new MemoryStream(bytes, writable: false);
     }
 
     private static StoredDocument Map(DbDataReader record) => new()

@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using SmartCare.Application.Interfaces.Infrastructure;
 using SmartCare.Application.Interfaces.Security;
 using SmartCare.Domain.Constants;
@@ -148,7 +150,13 @@ public sealed class AuthService : IAuthService
         UserName = record.Get<string>("UserName"),
         DisplayName = record.Get<string>("DisplayName"),
         IsActive = record.Get<bool>("IsActive"),
-        SessionVersion = record.Get<long>("SessionVersion"),
+        // SessionVersion was added after the initial user procedure/schema.
+        // Keep login compatible with older procedures; new procedures still
+        // provide the value and it is used for token invalidation.
+        SessionVersion = record.HasColumn("SessionVersion") &&
+                         !record.IsDBNull(record.GetOrdinal("SessionVersion"))
+            ? record.Get<long>("SessionVersion")
+            : 0,
         FailedLoginCount = record.Get<int>("FailedLoginCount"),
         LockoutEndUtc = ReadNullableTime(record, "LockoutEndUtc"),
         PasswordHash = record.Get<string>("PasswordHash"),
@@ -168,4 +176,162 @@ public sealed class AuthService : IAuthService
             _ => null
         };
     }
+
+    public async Task<(string RefreshToken, DateTimeOffset ExpiresAtUtc)> CreateRefreshTokenAsync(
+        Guid userId,
+        int ttlDays,
+        CancellationToken cancellationToken = default)
+    {
+        var tokenId = Guid.NewGuid();
+        var rawToken = GenerateRawToken();
+        var hash = HashToken(rawToken);
+        var expiresAt = DateTimeOffset.UtcNow.AddDays(ttlDays > 0 ? ttlDays : 7);
+
+        await _sql.ExecuteNonQueryAsync(
+            "dbo.sp_InsertRefreshToken",
+            new Dictionary<string, object?>
+            {
+                ["RefreshTokenId"] = tokenId,
+                ["UserId"] = userId,
+                ["TokenHash"] = hash,
+                ["ExpiresAtUtc"] = expiresAt
+            },
+            cancellationToken);
+
+        return (rawToken, expiresAt);
+    }
+
+    public async Task<(bool Succeeded, AuthUser? User, string RefreshToken, DateTimeOffset RefreshExpiresAtUtc, string Error)> RotateRefreshTokenAsync(
+        string refreshToken,
+        int ttlDays,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return (false, null, string.Empty, default, "Refresh token is required.");
+
+        var hash = HashToken(refreshToken.Trim());
+        var rows = await _sql.QueryAsync(
+            "dbo.sp_GetRefreshTokenByHash",
+            r => new RefreshTokenRecord(
+                r.Get<Guid>("RefreshTokenId"),
+                r.Get<Guid>("UserId"),
+                r.Get<DateTimeOffset>("ExpiresAtUtc"),
+                ReadNullableTime(r, "RevokedAtUtc"),
+                r.Get<string>("UserName"),
+                r.Get<bool>("IsActive")),
+            new Dictionary<string, object?> { ["TokenHash"] = hash },
+            cancellationToken);
+
+        if (rows.Count == 0)
+            return (false, null, string.Empty, default, "Invalid refresh token.");
+
+        var existing = rows[0];
+
+        // Reuse detection: if a previously revoked token is presented again, revoke all user tokens.
+        if (existing.RevokedAtUtc is not null)
+        {
+            await _sql.ExecuteNonQueryAsync(
+                "dbo.sp_RevokeAllUserRefreshTokens",
+                new Dictionary<string, object?> { ["UserId"] = existing.UserId },
+                cancellationToken);
+            return (false, null, string.Empty, default, "Refresh token has been revoked.");
+        }
+
+        if (existing.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+            return (false, null, string.Empty, default, "Refresh token has expired.");
+
+        if (!existing.IsActive)
+            return (false, null, string.Empty, default, "Account is inactive.");
+
+        var user = await FindByUserNameAsync(existing.UserName, cancellationToken);
+        if (user is null || !user.IsActive)
+            return (false, null, string.Empty, default, "Account is unavailable.");
+
+        var newTokenId = Guid.NewGuid();
+        var newRawToken = GenerateRawToken();
+        var newHash = HashToken(newRawToken);
+        var newExpires = DateTimeOffset.UtcNow.AddDays(ttlDays > 0 ? ttlDays : 7);
+
+        await _sql.ExecuteNonQueryAsync(
+            "dbo.sp_InsertRefreshToken",
+            new Dictionary<string, object?>
+            {
+                ["RefreshTokenId"] = newTokenId,
+                ["UserId"] = existing.UserId,
+                ["TokenHash"] = newHash,
+                ["ExpiresAtUtc"] = newExpires
+            },
+            cancellationToken);
+
+        await _sql.ExecuteNonQueryAsync(
+            "dbo.sp_RevokeRefreshToken",
+            new Dictionary<string, object?>
+            {
+                ["RefreshTokenId"] = existing.RefreshTokenId,
+                ["ReplacedByTokenId"] = newTokenId
+            },
+            cancellationToken);
+
+        return (true, user, newRawToken, newExpires, string.Empty);
+    }
+
+    public async Task RevokeRefreshTokenAsync(
+        string? refreshToken,
+        Guid? userId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            var hash = HashToken(refreshToken.Trim());
+            var rows = await _sql.QueryAsync(
+                "dbo.sp_GetRefreshTokenByHash",
+                r => r.Get<Guid>("RefreshTokenId"),
+                new Dictionary<string, object?> { ["TokenHash"] = hash },
+                cancellationToken);
+
+            if (rows.Count > 0)
+            {
+                await _sql.ExecuteNonQueryAsync(
+                    "dbo.sp_RevokeRefreshToken",
+                    new Dictionary<string, object?>
+                    {
+                        ["RefreshTokenId"] = rows[0],
+                        ["ReplacedByTokenId"] = null
+                    },
+                    cancellationToken);
+                return;
+            }
+        }
+
+        if (userId is { } uid && uid != Guid.Empty)
+        {
+            await _sql.ExecuteNonQueryAsync(
+                "dbo.sp_RevokeAllUserRefreshTokens",
+                new Dictionary<string, object?> { ["UserId"] = uid },
+                cancellationToken);
+        }
+    }
+
+    private static string GenerateRawToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(64);
+        return Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+    }
+
+    private static string HashToken(string rawToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(bytes);
+    }
+
+    private sealed record RefreshTokenRecord(
+        Guid RefreshTokenId,
+        Guid UserId,
+        DateTimeOffset ExpiresAtUtc,
+        DateTimeOffset? RevokedAtUtc,
+        string UserName,
+        bool IsActive);
 }

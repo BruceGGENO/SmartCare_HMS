@@ -48,7 +48,7 @@ public sealed class PharmacyService : IPharmacyService
                 }, cancellationToken);
             return rows[0];
         }
-        catch (SqlException ex) when (ex.Number is 50031 or 50032 or 50033)
+        catch (SqlException ex) when (ex.Number is 50031 or 50032 or 50033 or 50035 or 50037)
         {
             throw new ArgumentException(ex.Message.Trim());
         }

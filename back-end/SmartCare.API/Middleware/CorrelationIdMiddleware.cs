@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SmartCare.Application.Common;
 
 namespace SmartCare.API.Middleware;
@@ -24,6 +25,15 @@ public sealed class CorrelationIdMiddleware
         context.Items["CorrelationId"] = correlationId;
         context.Response.Headers[HeaderName] = correlationId;
         CorrelationContext.Current = correlationId;
+
+        var sw = Stopwatch.StartNew();
+        context.Response.OnStarting(() =>
+        {
+            sw.Stop();
+            context.Response.Headers["Server-Timing"] =
+                $"app;dur={sw.Elapsed.TotalMilliseconds:F1}";
+            return Task.CompletedTask;
+        });
 
         using (_logger.BeginScope(new Dictionary<string, object>
         {

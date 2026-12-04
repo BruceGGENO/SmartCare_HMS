@@ -5,9 +5,9 @@
                                      "Microsoft.AspNetCore":  "Warning"
                                  }
                 },
-    "ConnectionStrings":  {
-                              "DefaultConnection":  "Server=localhost\\SQLEXPRESS;Database=SmartCareHMS_Mukunzi;Trusted_Connection=True;TrustServerCertificate=True"
-                          },
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=Arthur\\SQLEXPRESS;Database=SmartCareHMS_Arthur;Trusted_Connection=True;TrustServerCertificate=True"
+  },
     "Jwt":  {
                 "Issuer":  "SmartCare.API",
                 "Audience":  "SmartCare.Clients",

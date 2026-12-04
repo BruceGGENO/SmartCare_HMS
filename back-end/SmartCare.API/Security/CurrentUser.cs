@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using SmartCare.Application.Interfaces.Security;
 using SmartCare.Domain.Constants;
@@ -20,6 +21,8 @@ public sealed class CurrentUser : ICurrentUser
     public string? UserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
 
     public string? UserName => User.Identity?.Name;
+
+    public string? TokenId => User.FindFirstValue(JwtRegisteredClaimNames.Jti);
 
     public IReadOnlyCollection<string> Roles =>
         User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToArray();

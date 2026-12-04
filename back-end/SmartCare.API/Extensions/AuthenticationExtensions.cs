@@ -100,7 +100,8 @@ public static class AuthenticationExtensions
             options.AddPolicy(CorsPolicyName, policy =>
                 policy.WithOrigins(origins)
                     .AllowAnyHeader()
-                    .AllowAnyMethod());
+                    .AllowAnyMethod()
+                    .AllowCredentials());
         });
 
         return services;

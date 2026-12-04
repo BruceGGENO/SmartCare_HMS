@@ -44,9 +44,6 @@ Always pass **`-I`** (QUOTED_IDENTIFIER ON) for filtered indexes.
 | 075 | Discharge |
 | 080 | Waiting room (appointment queue columns) |
 | 085 | Occupancy forecast procs |
-| 090–100 | Admin foundation/ops + session version |
-| 110–130 | Integrity, forecast refresh, public services |
-| 135 | Demo public doctors (Find Doctor / Specialties) |
 
 | 090 | Administration foundation |
 | 095 | Administration operations |
