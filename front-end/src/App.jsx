@@ -1,5 +1,5 @@
 
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 
 import {
   BrowserRouter,
@@ -12,6 +12,7 @@ import {
   AuthProvider,
   useAuth,
 } from './services/AuthContext';
+import { AccessibilityProvider } from './contexts/AccessibilityContext';
 
 import {
   ROUTE_PERMISSIONS,
@@ -23,31 +24,31 @@ import Layout from './components/Layout';
 
 import Home from './pages/Home';
 import Login from './pages/Login';
-import Patients from './pages/Patients';
-import Appointments from './pages/Appointments';
-import Beds from './pages/Beds';
-import WaitingRoom from './pages/WaitingRoom';
-import Discharge from './pages/Discharge';
-import Pharmacy from './pages/Pharmacy';
-import Lab from './pages/Lab';
-import Billing from './pages/Billing';
-import Revenue from './pages/Revenue';
-import Occupancy from './pages/Occupancy';
-import Portal from './pages/Portal';
-import Documents from './pages/Documents';
-import Audit from './pages/Audit';
-import PublicServices from './pages/PublicServices';
 import AccessDenied from './pages/AccessDenied';
-import Dashboard from './pages/Dashboard';
 
-import AdminDirectory from './pages/admin/AdminDirectory';
+const Patients = lazy(() => import('./pages/Patients'));
+const Appointments = lazy(() => import('./pages/Appointments'));
+const Beds = lazy(() => import('./pages/Beds'));
+const WaitingRoom = lazy(() => import('./pages/WaitingRoom'));
+const Discharge = lazy(() => import('./pages/Discharge'));
+const Pharmacy = lazy(() => import('./pages/Pharmacy'));
+const Lab = lazy(() => import('./pages/Lab'));
+const Billing = lazy(() => import('./pages/Billing'));
+const Revenue = lazy(() => import('./pages/Revenue'));
+const Occupancy = lazy(() => import('./pages/Occupancy'));
+const Portal = lazy(() => import('./pages/Portal'));
+const Documents = lazy(() => import('./pages/Documents'));
+const Audit = lazy(() => import('./pages/Audit'));
+const PublicServices = lazy(() => import('./pages/PublicServices'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const AdminDirectory = lazy(() => import('./pages/admin/AdminDirectory'));
 
 const protectedPages = [
   { path: '/admin/staff', Component: () => <AdminDirectory module="staff" /> },
   { path: '/admin/departments', Component: () => <AdminDirectory module="departments" /> },
   { path: '/admin/users', Component: () => <AdminDirectory module="users" /> },
   { path: '/admin/roles', Component: () => <AdminDirectory module="roles" /> },
-  { path: '/admin/permissions', Component: () => <AdminDirectory module="permissions" /> },
+  { path: '/admin/permissions', Component: () => <AdminDirectory module="roles" /> },
 
   { path: '/patients', Component: Patients },
   { path: '/appointments', Component: Appointments },
@@ -56,8 +57,6 @@ const protectedPages = [
   { path: '/discharge', Component: Discharge },
   { path: '/pharmacy', Component: Pharmacy },
   { path: '/lab', Component: Lab },
-  { path: '/billing', Component: Billing },
-  { path: '/revenue', Component: Revenue },
   { path: '/occupancy', Component: Occupancy },
   { path: '/portal', Component: Portal },
   { path: '/documents', Component: Documents },
@@ -84,9 +83,11 @@ function DashboardRoute() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <AccessibilityProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Suspense fallback={<div className="p-8 text-center text-sm text-slate-500">Loading module...</div>}>
+            <Routes>
 
           {/* Public pages */}
           <Route path="/" element={<Home />} />
@@ -149,8 +150,10 @@ export default function App() {
             element={<Navigate to="/" replace />}
           />
 
-        </Routes>
-      </BrowserRouter>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
     </AuthProvider>
+    </AccessibilityProvider>
   );
 }

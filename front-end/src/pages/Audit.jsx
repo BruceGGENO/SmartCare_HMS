@@ -21,7 +21,7 @@ import ErrorState from '../components/ui/ErrorState';
 import StatusBadge from '../components/ui/StatusBadge';
 import PageHeader from '../components/ui/PageHeader';
 
-import { formatDateTime } from '../utils/formatters';
+import { formatTime, groupByDate } from '../utils/formatters';
 
 import {
   getApiErrorMessage,
@@ -188,22 +188,22 @@ export default function Audit() {
               <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-100">
                 <tr>
                   <th className="py-3 px-4">
-                    Timestamp (Kigali)
+                    Time (Kigali)
                   </th>
 
                   <th className="py-3 px-4">
                     Action
                   </th>
 
-                  <th className="py-3 px-4">
+                  <th className="py-3 px-4 hidden sm:table-cell">
                     Entity Type
                   </th>
 
-                  <th className="py-3 px-4">
+                  <th className="py-3 px-4 hidden lg:table-cell">
                     Entity ID
                   </th>
 
-                  <th className="py-3 px-4">
+                  <th className="py-3 px-4 hidden lg:table-cell">
                     Actor ID
                   </th>
 
@@ -214,48 +214,60 @@ export default function Audit() {
               </thead>
 
               <tbody className="divide-y divide-slate-100 font-mono text-xs">
-                {logs.map(log => (
-                  <tr
-                    key={log.auditLogId}
-                    className="hover:bg-slate-50/50"
-                  >
-                    <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
-                      {formatDateTime(
-                        log.occurredAtUtc
-                      )}
-                    </td>
+                {groupByDate(logs, log => log.occurredAtUtc).map(group => (
+                  <React.Fragment key={group.dateLabel}>
+                    <tr className="bg-slate-50/80 font-sans">
+                      <td
+                        colSpan={6}
+                        className="py-2 px-4 text-xs font-bold text-slate-600 uppercase tracking-wider"
+                      >
+                        {group.dateLabel}
+                      </td>
+                    </tr>
+                    {group.items.map(log => (
+                      <tr
+                        key={log.auditLogId}
+                        className="hover:bg-slate-50/50"
+                      >
+                        <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                          {formatTime(
+                            log.occurredAtUtc
+                          )}
+                        </td>
 
-                    <td className="py-3 px-4 font-semibold text-brand-600">
-                      {log.action}
-                    </td>
+                        <td className="py-3 px-4 font-semibold text-brand-600">
+                          {log.action}
+                        </td>
 
-                    <td className="py-3 px-4 text-slate-700">
-                      {log.entityType}
-                    </td>
+                        <td className="py-3 px-4 text-slate-700 hidden sm:table-cell">
+                          {log.entityType}
+                        </td>
 
-                    <td
-                      title={String(log.entityId ?? '')}
-                      className="py-3 px-4 text-slate-400 truncate max-w-[120px]"
-                    >
-                      {log.entityId ?? '\u2014'}
-                    </td>
+                        <td
+                          title={String(log.entityId ?? '')}
+                          className="py-3 px-4 text-slate-400 truncate max-w-[120px] hidden lg:table-cell"
+                        >
+                          {log.entityId ?? '\u2014'}
+                        </td>
 
-                    <td
-                      title={String(log.actorUserId ?? '')}
-                      className="py-3 px-4 text-slate-500 truncate max-w-[120px]"
-                    >
-                      {log.actorUserId ?? 'Anonymous'}
-                    </td>
+                        <td
+                          title={String(log.actorUserId ?? '')}
+                          className="py-3 px-4 text-slate-500 truncate max-w-[120px] hidden lg:table-cell"
+                        >
+                          {log.actorUserId ?? 'Anonymous'}
+                        </td>
 
-                    <td className="py-3 px-4">
-                      <StatusBadge
-                        status={log.outcome}
-                        variant={getOutcomeVariant(
-                          log.outcome
-                        )}
-                      />
-                    </td>
-                  </tr>
+                        <td className="py-3 px-4">
+                          <StatusBadge
+                            status={log.outcome}
+                            variant={getOutcomeVariant(
+                              log.outcome
+                            )}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>

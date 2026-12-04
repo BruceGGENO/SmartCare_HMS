@@ -10,7 +10,7 @@ import StatusBadge from '../components/ui/StatusBadge';
 
 import { useToast } from '../contexts/ToastProvider';
 import { getApiErrorMessage } from '../utils/apiError';
-import { formatDateTime } from '../utils/formatters';
+import { formatDateTime, formatTime, groupByDate } from '../utils/formatters';
 
 export default function Appointments() {
   const [appointments, setAppointments] = useState([]);
@@ -25,6 +25,8 @@ export default function Appointments() {
     scheduledAtUtc: ''
   });
   const [message, setMessage] = useState('');
+  const [checkInPhone, setCheckInPhone] = useState('');
+  const [checkingIn, setCheckingIn] = useState(false);
   const { hasPermission } = useAuth();
 
   const [appointmentToCancel, setAppointmentToCancel] =
@@ -150,13 +152,19 @@ export default function Appointments() {
     }
   };
 
-  const handleCheckIn = async (code) => {
+  const handleCheckIn = async (codeOrPhone) => {
+    const value = String(codeOrPhone || '').trim();
+    if (!value) return;
+    setCheckingIn(true);
     try {
-      await api.post('/appointments/check-in', { code });
-      alert('Checked in successfully!');
+      const res = await api.post('/appointments/check-in', { code: value });
+      toast.success(`${res.data?.patientName || 'Patient'} checked in and added to waiting queue.`);
+      setCheckInPhone('');
       loadData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      toast.error(err.response?.data?.message || 'Check-in failed.');
+    } finally {
+      setCheckingIn(false);
     }
   };
 
@@ -172,7 +180,7 @@ export default function Appointments() {
           </div>
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Appointments Management</h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">Scheduled clinical consultations, check-in codes & triage flow</p>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">Scheduled clinical consultations, phone check-in & triage flow</p>
           </div>
         </div>
         {hasPermission('appointments.book') && (
@@ -186,9 +194,42 @@ export default function Appointments() {
         )}
       </div>
 
+      {/* Quick Phone Check-In Bar for Reception */}
+      {hasPermission('appointments.checkin') && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleCheckIn(checkInPhone);
+          }}
+          className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-soft flex flex-col sm:flex-row sm:items-center gap-3"
+        >
+          <div className="flex-1">
+            <label htmlFor="reception-phone-checkin" className="block text-xs font-bold text-slate-700 mb-1">
+              Quick Reception Check-In by Patient Phone Number
+            </label>
+            <input
+              id="reception-phone-checkin"
+              type="tel"
+              required
+              value={checkInPhone}
+              onChange={(e) => setCheckInPhone(e.target.value)}
+              placeholder="Enter patient phone number (e.g. 0781366434)"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={checkingIn || !checkInPhone.trim()}
+            className="sm:mt-5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 whitespace-nowrap"
+          >
+            {checkingIn ? 'Checking In…' : 'Check In by Phone'}
+          </button>
+        </form>
+      )}
+
       {/* Quick Pastel KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sc-stagger">
+        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4 sc-card-lift">
           <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
             <Calendar className="w-5 h-5" />
           </div>
@@ -197,7 +238,7 @@ export default function Appointments() {
             <p className="text-2xl font-extrabold text-slate-900">{appointments.length}</p>
           </div>
         </div>
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4 sc-card-lift">
           <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
             <Clock className="w-5 h-5" />
           </div>
@@ -206,7 +247,7 @@ export default function Appointments() {
             <p className="text-2xl font-extrabold text-slate-900">{bookedCount}</p>
           </div>
         </div>
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4">
+        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4 sc-card-lift">
           <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <CheckCircle className="w-5 h-5" />
           </div>
@@ -252,69 +293,136 @@ export default function Appointments() {
             description="New consultations will appear here once they have been successfully booked."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-100">
-                <tr>
-                  <th className="py-3 px-4">Patient</th>
-                  <th className="py-3 px-4">Doctor</th>
-                  <th className="py-3 px-4">Department</th>
-                  <th className="py-3 px-4">Scheduled At</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Check-In Code</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {appointments.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50/50 transition">
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-slate-900">{a.patientName}</p>
-                      <p className="text-xs text-slate-400">{a.patientMrn}</p>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700">{a.doctorName}</td>
-                    <td className="py-3.5 px-4 text-slate-600">{a.department}</td>
-                    <td className="py-3.5 px-4 text-slate-600 font-mono text-xs">
-                      {formatDateTime(a.scheduledAtUtc)}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge
-                        status={a.status}
-                        variant={
-                          a.status === 'CheckedIn'
-                            ? 'success'
-                            : a.status === 'Booked'
-                              ? 'info'
-                              : a.status === 'Cancelled'
-                                ? 'danger'
-                                : 'neutral'
-                        }
-                      />
-                    </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-brand-600">{a.status === 'Booked' ? a.checkInCode : '—'}</td>
-                    <td className="py-3.5 px-4 text-right space-x-2">
-                      {a.status === 'Booked' && hasPermission('appointments.checkin') && (
-                        <button
-                          onClick={() => handleCheckIn(a.checkInCode)}
-                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-medium"
-                        >
-                          Check In
-                        </button>
-                      )}
-                      {a.status === 'Booked' && hasPermission('appointments.cancel') && (
-                        <button
-                          onClick={() => handleCancel(a)}
-                          className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-xs font-medium"
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </td>
+          <>
+            {/* Compact mobile view */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {groupByDate(appointments, (a) => a.scheduledAtUtc).map((group) => (
+                <div key={group.dateLabel}>
+                  <div className="bg-slate-50 px-4 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider border-y border-slate-100">
+                    {group.dateLabel}
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {group.items.map((a) => (
+                      <div key={a.id} className="p-4 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-slate-900 truncate">{a.patientName}</p>
+                          <p className="text-xs text-slate-500 truncate">
+                            <span className="font-mono">{formatTime(a.scheduledAtUtc)}</span> · {a.doctorName}
+                          </p>
+                        </div>
+                        <div className="flex flex-col items-end gap-2 shrink-0">
+                          <StatusBadge
+                            status={a.status}
+                            variant={
+                              a.status === 'CheckedIn'
+                                ? 'success'
+                                : a.status === 'Booked'
+                                  ? 'info'
+                                  : a.status === 'Cancelled'
+                                    ? 'danger'
+                                    : 'neutral'
+                            }
+                          />
+                          {a.status === 'Booked' && (
+                            <div className="flex gap-1.5">
+                              {hasPermission('appointments.checkin') && (
+                                <button
+                                  onClick={() => handleCheckIn(a.checkInCode)}
+                                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-medium"
+                                >
+                                  Check In
+                                </button>
+                              )}
+                              {hasPermission('appointments.cancel') && (
+                                <button
+                                  onClick={() => handleCancel(a)}
+                                  className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-[11px] font-medium"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table view with dates grouped once */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-100">
+                  <tr>
+                    <th className="py-3 px-4">Patient</th>
+                    <th className="py-3 px-4">Doctor</th>
+                    <th className="py-3 px-4">Department</th>
+                    <th className="py-3 px-4">Time</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {groupByDate(appointments, (a) => a.scheduledAtUtc).map((group) => (
+                    <React.Fragment key={group.dateLabel}>
+                      <tr className="bg-slate-50/80">
+                        <td colSpan={6} className="py-2 px-4 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                          {group.dateLabel}
+                        </td>
+                      </tr>
+                      {group.items.map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50/50 transition">
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-slate-900">{a.patientName}</p>
+                            <p className="text-xs text-slate-400">{a.patientMrn}</p>
+                          </td>
+                          <td className="py-3.5 px-4 font-medium text-slate-700">{a.doctorName}</td>
+                          <td className="py-3.5 px-4 text-slate-600">{a.department}</td>
+                          <td className="py-3.5 px-4 text-slate-600 font-mono text-xs whitespace-nowrap">
+                            {formatTime(a.scheduledAtUtc)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <StatusBadge
+                              status={a.status}
+                              variant={
+                                a.status === 'CheckedIn'
+                                  ? 'success'
+                                  : a.status === 'Booked'
+                                    ? 'info'
+                                    : a.status === 'Cancelled'
+                                      ? 'danger'
+                                      : 'neutral'
+                              }
+                            />
+                          </td>
+                          <td className="py-3.5 px-4 text-right space-x-2">
+                            {a.status === 'Booked' && hasPermission('appointments.checkin') && (
+                              <button
+                                onClick={() => handleCheckIn(a.checkInCode)}
+                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-medium"
+                              >
+                                Check In
+                              </button>
+                            )}
+                            {a.status === 'Booked' && hasPermission('appointments.cancel') && (
+                              <button
+                                onClick={() => handleCancel(a)}
+                                className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg text-xs font-medium"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -442,6 +550,8 @@ export default function Appointments() {
                 <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Consultation Date & Time</label>
                 <input
                   type="datetime-local"
+                  min={new Date().toISOString().slice(0, 16)}
+                  max={new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 16)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
                   value={form.scheduledAtUtc}
                   onChange={(e) => setForm({ ...form, scheduledAtUtc: e.target.value })}

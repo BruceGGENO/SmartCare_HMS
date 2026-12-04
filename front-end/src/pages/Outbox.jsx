@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { Mail, MessageSquare, Send, CheckCircle2, Search, Clock } from 'lucide-react';
+import { formatTime, groupByDate } from '../utils/formatters';
+import SegmentedControl from '../components/ui/SegmentedControl';
 
 export default function Outbox() {
   const [error,setError]=useState('');
@@ -41,15 +43,16 @@ export default function Outbox() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
+          <SegmentedControl
+            ariaLabel="Filter outbox channel"
             value={filterChannel}
-            onChange={(e) => setFilterChannel(e.target.value)}
-            className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white font-medium"
-          >
-            <option value="">All Channels (SMS & Email)</option>
-            <option value="SMS">SMS Only</option>
-            <option value="Email">Email Only</option>
-          </select>
+            onChange={setFilterChannel}
+            options={[
+              { value: '', label: 'All' },
+              { value: 'SMS', label: 'SMS' },
+              { value: 'Email', label: 'Email' },
+            ]}
+          />
         </div>
       </div>
 
@@ -59,11 +62,11 @@ export default function Outbox() {
           <table className="w-full text-left text-sm text-slate-600">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500 tracking-wider">
               <tr>
-                <th className="px-6 py-3.5">ID / Channel</th>
-                <th className="px-6 py-3.5">Recipient</th>
-                <th className="px-6 py-3.5">Subject & Content</th>
-                <th className="px-6 py-3.5">Delivery Status</th>
-                <th className="px-6 py-3.5">Timestamp</th>
+                <th className="px-4 sm:px-6 py-3.5">Channel</th>
+                <th className="px-4 sm:px-6 py-3.5 hidden sm:table-cell">Recipient</th>
+                <th className="px-4 sm:px-6 py-3.5">Subject</th>
+                <th className="px-4 sm:px-6 py-3.5">Status</th>
+                <th className="px-4 sm:px-6 py-3.5">Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -76,37 +79,46 @@ export default function Outbox() {
                   <td colSpan="5" className="p-8 text-center text-xs text-slate-400">No outbox records found.</td>
                 </tr>
               ) : (
-                filtered.map((m) => (
-                  <tr key={m.outboxId} className="hover:bg-slate-50 transition">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        {m.channel === 'SMS' ? (
-                          <MessageSquare className="w-4 h-4 text-emerald-600" />
-                        ) : (
-                          <Mail className="w-4 h-4 text-indigo-600" />
-                        )}
-                        <span className="font-bold text-xs text-slate-900 font-mono">
-                          #{m.outboxId} ({m.channel})
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs font-semibold text-slate-800">
-                      {m.recipient}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="font-semibold text-slate-900 block text-xs">{m.subject}</span>
-                      <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">{m.body}</p>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {m.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-xs text-slate-400 font-mono">
-                      {new Date(m.createdAtUtc).toLocaleString()}
-                    </td>
-                  </tr>
+                groupByDate(filtered, (m) => m.createdAtUtc).map((group) => (
+                  <React.Fragment key={group.dateLabel}>
+                    <tr className="bg-slate-50/80">
+                      <td colSpan="5" className="px-4 sm:px-6 py-2 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                        {group.dateLabel}
+                      </td>
+                    </tr>
+                    {group.items.map((m) => (
+                      <tr key={m.outboxId} className="hover:bg-slate-50 transition">
+                        <td className="px-4 sm:px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            {m.channel === 'SMS' ? (
+                              <MessageSquare className="w-4 h-4 text-emerald-600 shrink-0" />
+                            ) : (
+                              <Mail className="w-4 h-4 text-indigo-600 shrink-0" />
+                            )}
+                            <span className="font-bold text-xs text-slate-900 font-mono">
+                              {m.channel}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-4 sm:px-6 py-4 font-mono text-xs font-semibold text-slate-800 hidden sm:table-cell">
+                          {m.recipient}
+                        </td>
+                        <td className="px-4 sm:px-6 py-4">
+                          <span className="font-semibold text-slate-900 block text-xs">{m.subject}</span>
+                          <p className="hidden md:line-clamp-2 text-xs text-slate-600 mt-0.5">{m.body}</p>
+                        </td>
+                        <td className="px-4 sm:px-6 py-4">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            {m.status}
+                          </span>
+                        </td>
+                        <td className="px-4 sm:px-6 py-4 text-xs text-slate-400 font-mono whitespace-nowrap">
+                          {formatTime(m.createdAtUtc)}
+                        </td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
                 ))
               )}
             </tbody>
