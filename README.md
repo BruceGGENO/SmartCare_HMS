@@ -152,3 +152,27 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for containerized and cloud deploym
 | Geno Bruce | Front-end Lead |
 | Cyitatire Uwonizeye Arthur | Front-end Developer |
 | Ntarindwa Mugisha Elvin | Database Developer |
+
+---
+
+## Recent Fixes & Testing (`update_develop`)
+
+### Fixes & Enhancements
+- **Database Administration & Migrations (`SmartCareHMS_Elv`):**
+  - Applied `database/scripts/095_admin_operations.sql` (`sp_AdminCreateUser`, `sp_AdminSetUserRole`, `sp_AdminCreateStaff`, and related admin stored procedures) to resolve `500 Internal Server Error` on `POST /api/admin/users`.
+  - Applied incremental migrations `160`–`220` via `database/Apply-Migrations.ps1` (TOTP MFA, Hospital Admin permissions, 10 standard hospital departments, appointment business rules, phone-number check-in `sp_CheckInAppointment`, bed admissions, discharge clearance rules, and pharmacy prescription validation).
+- **Staff Onboarding (14 Rwandan-Named Accounts):**
+  - Created 2 Rwandan-named user accounts, role assignments, and linked staff profiles per role for `Super Admin`, `Hospital Admin`, `Nurse`, `Receptionist`, `Lab Technician`, `Pharmacist`, and `Billing Staff` via `POST /api/admin/users`, `PUT /api/admin/users/{id}/roles`, and `POST /api/admin/staff`.
+- **Public Homepage, Modals, Dark Mode & Kinyarwanda (`RW`) Localization:**
+  - Added **Contact Us** (`Twandikire` / `Contactez-nous`) after **Visiting Hours** in desktop and mobile navigation (`front-end/src/pages/Home.jsx`), opening a popup modal with clickable `tel:+250788725001` links for **Hospital contact** and **Ambulance Dispatch**.
+  - Redesigned the **Hospital Visiting Hours** and **Contact Us** modals to align with the SmartCare `brand-*` theme.
+  - Removed the **"Quick Access"** title and **"Self-Service"** badge from the hero sidecard for a cleaner final-product presentation.
+  - Fixed **Dark Mode** surface, border, and text contrast in `front-end/src/index.css` across the hero section (`#hero`), sidecard action buttons (`.bg-slate-50\/60`), and pastel specialty cards (including `Emergency Care` `.bg-red-50`).
+  - Added **Kinyarwanda (`RW`)** translations to `front-end/src/utils/homeTranslations.js` (including the 3 hero sidecard action buttons) and updated the language toggle to cycle `EN` → `FR` → `RW`.
+
+### Verification & Testing
+- **Authentication & Role Workflows (`http://localhost:5173/api`):**
+  - Verified `superadmin` password + TOTP MFA login (`POST /api/auth/login` and `POST /api/auth/login/mfa`).
+  - Verified login, `/api/auth/me`, and role-specific endpoints for all 14 newly created staff accounts (`Super Admin` and `Hospital Admin` MFA first-time setup challenges, `Nurse` `/waiting/queue`, `Receptionist` `/appointments`, `Lab Technician` `/lab/orders`, `Pharmacist` `/pharmacy/prescriptions`, and `Billing Staff` `/billing/invoices/pending`).
+- **Front-end Production Build:**
+  - Verified `npm run build` (`vite build`) in `front-end/` passes cleanly with exit code `0`.
