@@ -535,18 +535,29 @@ export default function Home() {
             </div>
 
             {/* Our Location Card */}
-            <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                  <MapPin className="w-5 h-5" />
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=KG+125+St,+Nyarugenge,+Kigali"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open Kigali Main Center in Google Maps"
+              className="block bg-white rounded-3xl p-5 border border-slate-200 shadow-xs hover:border-blue-200 hover:shadow-sm transition group"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <MapPin className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h5 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition">
+                      Kigali Main Center
+                    </h5>
+                    <p className="text-xs text-slate-500 mt-0.5">KG 125 St, Nyarugenge, Kigali</p>
+                    <p className="text-[11px] font-semibold text-emerald-600 mt-1">● Open 24/7 for All Patients</p>
+                  </div>
                 </div>
-                <div>
-                  <h5 className="text-sm font-bold text-slate-900">Kigali Main Center</h5>
-                  <p className="text-xs text-slate-500 mt-0.5">KG 125 St, Nyarugenge, Kigali</p>
-                  <p className="text-[11px] font-semibold text-emerald-600 mt-1">● Open 24/7 for All Patients</p>
-                </div>
+                <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition shrink-0" />
               </div>
-            </div>
+            </a>
           </div>
         </div>
       </section>
