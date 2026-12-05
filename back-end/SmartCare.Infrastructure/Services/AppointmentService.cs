@@ -133,24 +133,14 @@ public sealed class AppointmentService : IAppointmentService
 
             newId = id;
         }
+        catch (SqlException ex) when (ex.Number == 51300)
+        {
+            throw new InvalidOperationException(ex.Message);
+        }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
             throw new InvalidOperationException("That doctor already has a booking in this slot.");
         }
-
-        var patients = await ListPatientsAsync(cancellationToken);
-        var patient = patients.FirstOrDefault(p => p.PatientId == patientId);
-
-        await _sql.ExecuteNonQueryAsync(
-            "dbo.sp_InsertOutbox",
-            new Dictionary<string, object?>
-            {
-                ["Channel"] = "SMS",
-                ["Recipient"] = patient?.Mrn ?? patientId.ToString(),
-                ["Subject"] = "Appointment reminder",
-                ["Body"] = $"Reminder: appointment {checkIn.Code} on {scheduledAtUtc:u}. Reply is not required. (stub)"
-            },
-            cancellationToken);
 
         return (await GetByIdAsync(newId, cancellationToken))!;
     }
@@ -167,6 +157,10 @@ public sealed class AppointmentService : IAppointmentService
                     ["ScheduledAtUtc"] = DateTime.SpecifyKind(scheduledAtUtc, DateTimeKind.Utc)
                 },
                 cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 51300)
+        {
+            throw new InvalidOperationException(ex.Message);
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
