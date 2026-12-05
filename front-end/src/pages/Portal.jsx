@@ -34,16 +34,22 @@ const sections = [
     columns: [],
     details: [
       {
+        title: 'Medications prescribed',
+        path: () => '/portal/history',
+        extract: (r) => r.prescriptions || [],
+        columns: ['drugName', 'strength', 'dose', 'quantity', 'status', 'prescribedAtUtc', 'dispensedAtUtc'],
+      },
+      {
+        title: 'Hospital visit timeline',
+        path: () => '/portal/history',
+        extract: (r) => r.appointments || [],
+        columns: ['doctorName', 'department', 'scheduledAtUtc', 'checkedInAtUtc', 'calledAtUtc', 'completedAtUtc', 'status'],
+      },
+      {
         title: 'Released notes',
         path: () => '/portal/history',
         extract: (r) => r.notes || [],
         columns: ['authorName', 'createdAtUtc', 'body'],
-      },
-      {
-        title: 'Appointment history',
-        path: () => '/portal/history',
-        extract: (r) => r.appointments || [],
-        columns: ['doctorName', 'department', 'scheduledAtUtc', 'status'],
       },
     ],
   },

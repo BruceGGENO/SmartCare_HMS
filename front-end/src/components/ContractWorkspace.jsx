@@ -118,10 +118,12 @@ export default function ContractWorkspace({ title, description, sections, notice
         lookupFields.map(async (f) => {
           try {
             const res = await api.get(f.optionsUrl);
-            const items = (Array.isArray(res.data) ? res.data : []).map((item) => ({
-              value: item[f.optionValue || 'id'],
-              label: f.optionLabel ? f.optionLabel(item) : String(item[f.optionValue || 'id']),
-            }));
+            const items = (Array.isArray(res.data) ? res.data : [])
+              .filter((item) => !f.optionFilter || f.optionFilter(item))
+              .map((item) => ({
+                value: item[f.optionValue || 'id'],
+                label: f.optionLabel ? f.optionLabel(item) : String(item[f.optionValue || 'id']),
+              }));
             setDynamicOptions((prev) => ({ ...prev, [f.key]: items }));
           } catch {
             // Keep empty options if user lacks lookup permission

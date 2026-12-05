@@ -38,4 +38,6 @@ public interface IAppointmentService
     Task<IReadOnlyList<PackageBalanceResponse>> ListPackagesAsync(int patientId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ReleasedNoteResponse>> ListReleasedNotesAsync(int patientId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PrescriptionResponse>> ListPrescriptionsAsync(int patientId, CancellationToken cancellationToken = default);
 }
