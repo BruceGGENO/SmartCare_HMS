@@ -15,15 +15,17 @@ namespace SmartCare.API.Controllers;
 public sealed class WaitingController : ControllerBase
 {
     private readonly IWaitingService _waiting;
+    private readonly IUserDepartmentService _userDepartments;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditLogger _audit;
     private readonly IValidator<EnterWaitingQueueRequest> _enterValidator;
 
     public WaitingController(
-        IWaitingService waiting, ICurrentUser currentUser, IAuditLogger audit,
+        IWaitingService waiting, IUserDepartmentService userDepartments, ICurrentUser currentUser, IAuditLogger audit,
         IValidator<EnterWaitingQueueRequest> enterValidator)
     {
         _waiting = waiting;
+        _userDepartments = userDepartments;
         _currentUser = currentUser;
         _audit = audit;
         _enterValidator = enterValidator;
@@ -31,8 +33,11 @@ public sealed class WaitingController : ControllerBase
 
     [HttpGet("queue")]
     [Authorize(Policy = AppPermissions.WaitingRead)]
-    public async Task<IActionResult> Queue([FromQuery] string? department, [FromQuery] string? station, CancellationToken ct) =>
-        Ok(await _waiting.ListQueueAsync(department, station, ct));
+    public async Task<IActionResult> Queue([FromQuery] string? department, [FromQuery] string? station, CancellationToken ct)
+    {
+        var scopedDepartment = await _userDepartments.ResolveScopedDepartmentAsync(_currentUser, ct);
+        return Ok(await _waiting.ListQueueAsync(scopedDepartment ?? department, station, ct));
+    }
 
     [HttpPost("appointments/{id:int}/enter")]
     [Authorize(Policy = AppPermissions.WaitingManage)]

@@ -84,6 +84,7 @@ public sealed class AppointmentService : IAppointmentService
     public Task<IReadOnlyList<AppointmentResponse>> ListAsync(
         Guid? doctorUserId,
         int? patientId,
+        string? department = null,
         CancellationToken cancellationToken = default) =>
         _sql.QueryAsync(
             "dbo.sp_ListAppointments",
@@ -91,7 +92,8 @@ public sealed class AppointmentService : IAppointmentService
             new Dictionary<string, object?>
             {
                 ["DoctorUserId"] = doctorUserId,
-                ["PatientId"] = patientId
+                ["PatientId"] = patientId,
+                ["Department"] = string.IsNullOrWhiteSpace(department) ? null : department.Trim()
             },
             cancellationToken);
 

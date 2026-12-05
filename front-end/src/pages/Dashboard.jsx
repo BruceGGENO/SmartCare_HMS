@@ -8,6 +8,7 @@ import {
     FlaskConical,
     Pill,
     Clock,
+    UserCheck,
     RefreshCw,
     ChartColumn,
 } from 'lucide-react';
@@ -93,6 +94,15 @@ export default function Dashboard() {
             icon: Clock,
             theme: 'cyan',
             path: '/waiting-room',
+        },
+        {
+            key: 'waiting',
+            title: 'In consultation',
+            field: 'called',
+            description: 'Called from waiting room',
+            icon: UserCheck,
+            theme: 'blue',
+            path: '/patients',
         },
         {
             key: 'billing',

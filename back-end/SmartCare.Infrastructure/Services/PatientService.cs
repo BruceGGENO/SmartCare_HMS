@@ -13,11 +13,15 @@ public sealed class PatientService : IPatientService
 
     public PatientService(ISqlExecutor sql) => _sql = sql;
 
-    public Task<IReadOnlyList<PatientResponse>> SearchAsync(string? query, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<PatientResponse>> SearchAsync(string? query, string? department = null, CancellationToken cancellationToken = default) =>
         _sql.QueryAsync(
             "dbo.sp_SearchPatients",
             MapPatient,
-            new Dictionary<string, object?> { ["Query"] = string.IsNullOrWhiteSpace(query) ? null : query.Trim() },
+            new Dictionary<string, object?>
+            {
+                ["Query"] = string.IsNullOrWhiteSpace(query) ? null : query.Trim(),
+                ["Department"] = string.IsNullOrWhiteSpace(department) ? null : department.Trim()
+            },
             cancellationToken);
 
     public async Task<PatientResponse?> GetByIdAsync(int patientId, CancellationToken cancellationToken = default)

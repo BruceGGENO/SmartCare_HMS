@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IBedService, BedService>();
         services.AddScoped<IDischargeService, DischargeService>();
         services.AddScoped<IWaitingService, WaitingService>();
+        services.AddScoped<IUserDepartmentService, UserDepartmentService>();
         services.AddScoped<IForecastService, ForecastService>();
         services.AddScoped<IPublicServicesService, PublicServicesService>();
         services.AddScoped<IAuditLogger, AuditLogger>();

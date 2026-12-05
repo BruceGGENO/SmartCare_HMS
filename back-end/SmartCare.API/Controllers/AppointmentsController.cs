@@ -16,6 +16,7 @@ namespace SmartCare.API.Controllers;
 public sealed class AppointmentsController : ControllerBase
 {
     private readonly IAppointmentService _appointments;
+    private readonly IUserDepartmentService _userDepartments;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditLogger _audit;
     private readonly IValidator<BookAppointmentRequest> _bookValidator;
@@ -25,6 +26,7 @@ public sealed class AppointmentsController : ControllerBase
 
     public AppointmentsController(
         IAppointmentService appointments,
+        IUserDepartmentService userDepartments,
         ICurrentUser currentUser,
         IAuditLogger audit,
         IValidator<BookAppointmentRequest> bookValidator,
@@ -33,6 +35,7 @@ public sealed class AppointmentsController : ControllerBase
         IValidator<CheckInRequest> checkInValidator)
     {
         _appointments = appointments;
+        _userDepartments = userDepartments;
         _currentUser = currentUser;
         _audit = audit;
         _bookValidator = bookValidator;
@@ -48,11 +51,20 @@ public sealed class AppointmentsController : ControllerBase
         [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
     {
-        Guid? doctorId = _currentUser.HasPermission(AppPermissions.AppointmentsRead) && !_currentUser.HasPermission(AppPermissions.AppointmentsBook)
+        var isNurseOnly = _currentUser.IsInRole("Nurse")
+            && !_currentUser.IsInRole("Super Admin")
+            && !_currentUser.IsInRole("Hospital Admin")
+            && !_currentUser.IsInRole("Doctor");
+
+        Guid? doctorId = !isNurseOnly && _currentUser.HasPermission(AppPermissions.AppointmentsRead) && !_currentUser.HasPermission(AppPermissions.AppointmentsBook)
             ? ParseUserId()
             : null;
 
-        var list = await _appointments.ListAsync(doctorId, null, cancellationToken);
+        var department = isNurseOnly
+            ? await _userDepartments.ResolveScopedDepartmentAsync(_currentUser, cancellationToken)
+            : null;
+
+        var list = await _appointments.ListAsync(doctorId, null, department, cancellationToken);
         return Ok(list.ApplyOptionalPagination(Response, page, pageSize));
     }
 
