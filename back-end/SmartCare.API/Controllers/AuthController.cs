@@ -83,8 +83,15 @@ public class AuthController : ControllerBase
             var existingTotp = await _context.UserTotp.FirstOrDefaultAsync(t => t.UserId == user.UserId, ct);
             string? setupUri = null;
             string? manualKey = null;
+            var needsSetup = existingTotp == null || !existingTotp.IsConfirmed;
 
-            if (existingTotp == null || !existingTotp.IsConfirmed)
+            if (!needsSetup && existingTotp != null)
+            {
+                try { _ = SecurityHelper.UnprotectSecret(_config, existingTotp.EncryptedSecret); }
+                catch { needsSetup = true; }
+            }
+
+            if (needsSetup)
             {
                 var secret = SecurityHelper.GenerateTotpSecret();
                 var encrypted = SecurityHelper.ProtectSecret(_config, secret);
@@ -102,6 +109,7 @@ public class AuthController : ControllerBase
                 else
                 {
                     existingTotp.EncryptedSecret = encrypted;
+                    existingTotp.IsConfirmed = false;
                     existingTotp.UpdatedAtUtc = DateTime.UtcNow;
                 }
                 await _context.SaveChangesAsync(ct);

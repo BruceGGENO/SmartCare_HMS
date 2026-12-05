@@ -81,6 +81,18 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+// Ensure newer optional columns exist on older teammate databases
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ApiContext>();
+    await db.Database.ExecuteSqlRawAsync("""
+        IF OBJECT_ID(N'dbo.Appointment', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Appointment', N'CompletedAtUtc') IS NULL
+            ALTER TABLE dbo.Appointment ADD CompletedAtUtc DATETIME2(0) NULL;
+        IF OBJECT_ID(N'dbo.UserTotp', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.UserTotp', N'UpdatedAtUtc') IS NULL
+            ALTER TABLE dbo.UserTotp ADD UpdatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_UserTotp_UpdatedAtUtc DEFAULT (SYSUTCDATETIME());
+    """);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
