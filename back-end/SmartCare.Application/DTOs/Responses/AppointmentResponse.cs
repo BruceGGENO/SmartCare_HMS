@@ -27,4 +27,10 @@ public sealed class AppointmentResponse
     public string CheckInCode { get; set; } = string.Empty;
 
     public string? CheckInQrSvg { get; set; }
+
+    public DateTime? CheckedInAtUtc { get; set; }
+
+    public DateTime? CalledAtUtc { get; set; }
+
+    public DateTime? CompletedAtUtc { get; set; }
 }

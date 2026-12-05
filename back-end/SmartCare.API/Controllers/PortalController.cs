@@ -31,7 +31,7 @@ public sealed class PortalController : ControllerBase
         if (patientId is null)
             return NotFound(new ApiMessageResponse { Message = "No patient record is linked to this account." });
 
-        return Ok(await _appointments.ListAsync(null, patientId, cancellationToken));
+        return Ok(await _appointments.ListAsync(null, patientId, null, cancellationToken));
     }
 
     [HttpGet("appointments/{id:int}")]
@@ -63,7 +63,8 @@ public sealed class PortalController : ControllerBase
 
         var history = await _appointments.ListHistoryAsync(patientId.Value, cancellationToken);
         var notes = await _appointments.ListReleasedNotesAsync(patientId.Value, cancellationToken);
-        return Ok(new PortalHistoryResponse { Appointments = history, Notes = notes });
+        var prescriptions = await _appointments.ListPrescriptionsAsync(patientId.Value, cancellationToken);
+        return Ok(new PortalHistoryResponse { Appointments = history, Notes = notes, Prescriptions = prescriptions });
     }
 
     [HttpGet("packages")]

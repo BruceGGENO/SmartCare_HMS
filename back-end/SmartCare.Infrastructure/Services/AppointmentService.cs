@@ -84,6 +84,7 @@ public sealed class AppointmentService : IAppointmentService
     public Task<IReadOnlyList<AppointmentResponse>> ListAsync(
         Guid? doctorUserId,
         int? patientId,
+        string? department = null,
         CancellationToken cancellationToken = default) =>
         _sql.QueryAsync(
             "dbo.sp_ListAppointments",
@@ -91,7 +92,8 @@ public sealed class AppointmentService : IAppointmentService
             new Dictionary<string, object?>
             {
                 ["DoctorUserId"] = doctorUserId,
-                ["PatientId"] = patientId
+                ["PatientId"] = patientId,
+                ["Department"] = string.IsNullOrWhiteSpace(department) ? null : department.Trim()
             },
             cancellationToken);
 
@@ -181,7 +183,7 @@ public sealed class AppointmentService : IAppointmentService
     public async Task<AppointmentResponse?> CheckInAsync(string code, CancellationToken cancellationToken = default)
     {
         var normalised = (code ?? string.Empty).Trim().ToUpperInvariant();
-        if (normalised.Length != 8)
+        if (normalised.Length is < 8 or > 30)
             return null;
 
         var rows = await _sql.QueryAsync(
@@ -206,7 +208,7 @@ public sealed class AppointmentService : IAppointmentService
     public Task<IReadOnlyList<AppointmentResponse>> ListHistoryAsync(int patientId, CancellationToken cancellationToken = default) =>
         _sql.QueryAsync(
             "dbo.sp_ListAppointmentHistory",
-            MapAppointment,
+            MapAppointmentHistory,
             new Dictionary<string, object?> { ["PatientId"] = patientId },
             cancellationToken);
 
@@ -232,6 +234,30 @@ public sealed class AppointmentService : IAppointmentService
                 CreatedAtUtc = ReadTime(r, "CreatedAtUtc"),
                 AuthorName = r.Get<string>("AuthorName"),
                 Body = r.Get<string>("Body")
+            },
+            new Dictionary<string, object?> { ["PatientId"] = patientId },
+            cancellationToken);
+
+    public Task<IReadOnlyList<PrescriptionResponse>> ListPrescriptionsAsync(int patientId, CancellationToken cancellationToken = default) =>
+        _sql.QueryAsync(
+            "dbo.sp_ListPatientPrescriptions",
+            r => new PrescriptionResponse
+            {
+                PrescriptionId = r.Get<int>("PrescriptionId"),
+                PatientId = r.Get<int>("PatientId"),
+                PatientName = r.Get<string>("PatientName"),
+                PatientMrn = r.Get<string>("PatientMrn"),
+                DrugId = r.Get<int>("DrugId"),
+                DrugCode = r.Get<string>("DrugCode"),
+                DrugName = r.Get<string>("DrugName"),
+                Strength = r.GetStringOrNull("Strength"),
+                Dose = r.Get<string>("Dose"),
+                Quantity = r.Get<int>("Quantity"),
+                PrescribedByUserId = r.IsDBNull(r.GetOrdinal("PrescribedByUserId")) ? null : r.Get<Guid>("PrescribedByUserId"),
+                Status = r.Get<string>("Status"),
+                PrescribedAtUtc = ReadTime(r, "PrescribedAtUtc"),
+                DispensedAtUtc = r.IsDBNull(r.GetOrdinal("DispensedAtUtc")) ? null : ReadTime(r, "DispensedAtUtc"),
+                DispensedByUserId = r.IsDBNull(r.GetOrdinal("DispensedByUserId")) ? null : r.Get<Guid>("DispensedByUserId")
             },
             new Dictionary<string, object?> { ["PatientId"] = patientId },
             cancellationToken);
@@ -262,6 +288,15 @@ public sealed class AppointmentService : IAppointmentService
             },
             cancellationToken);
         return id;
+    }
+
+    private static AppointmentResponse MapAppointmentHistory(DbDataReader r)
+    {
+        var item = MapAppointment(r);
+        item.CheckedInAtUtc = SqlTime.ReadDateTimeOrNull(r, "CheckedInAtUtc");
+        item.CalledAtUtc = SqlTime.ReadDateTimeOrNull(r, "CalledAtUtc");
+        item.CompletedAtUtc = SqlTime.ReadDateTimeOrNull(r, "CompletedAtUtc");
+        return item;
     }
 
     private static AppointmentResponse MapAppointment(DbDataReader r) => new()

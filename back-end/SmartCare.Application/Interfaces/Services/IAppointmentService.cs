@@ -13,6 +13,7 @@ public interface IAppointmentService
     Task<IReadOnlyList<AppointmentResponse>> ListAsync(
         Guid? doctorUserId,
         int? patientId,
+        string? department = null,
         CancellationToken cancellationToken = default);
 
     Task<AppointmentResponse?> GetByIdAsync(int appointmentId, CancellationToken cancellationToken = default);
@@ -37,4 +38,6 @@ public interface IAppointmentService
     Task<IReadOnlyList<PackageBalanceResponse>> ListPackagesAsync(int patientId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ReleasedNoteResponse>> ListReleasedNotesAsync(int patientId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<PrescriptionResponse>> ListPrescriptionsAsync(int patientId, CancellationToken cancellationToken = default);
 }

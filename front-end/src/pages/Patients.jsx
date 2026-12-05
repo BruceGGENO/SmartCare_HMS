@@ -36,6 +36,7 @@ export default function Patients() {
 
   const [tab, setTab] = useState('queue'); // 'queue' | 'lab' | 'registry' | 'icd'
   const [patients, setPatients] = useState([]);
+  const [waitingQueue, setWaitingQueue] = useState([]);
   const [labOrders, setLabOrders] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
   const [icdCodes, setIcdCodes] = useState([]);
@@ -79,12 +80,13 @@ export default function Patients() {
   const canRegister = can('patients.register');
   const canBedsRead = can('beds.read');
   const canBedsAssign = can('beds.assign');
+  const canWaitingRead = can('waiting.read');
 
   async function loadAll(forceRefresh = false) {
     setLoading(true);
     setError('');
     try {
-      const [pRes, lRes, rxRes, icdRes] = await Promise.all([
+      const [pRes, lRes, rxRes, icdRes, wRes] = await Promise.all([
         api.get('/patients', {
           params: query.trim() ? { q: query.trim() } : undefined,
           skipCache: forceRefresh,
@@ -100,12 +102,16 @@ export default function Patients() {
               .get('/patients/icd', { params: icdQuery.trim() ? { q: icdQuery.trim() } : undefined })
               .catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
+        canWaitingRead
+          ? api.get('/waiting/queue', { skipCache: forceRefresh }).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
       ]);
 
       setPatients(Array.isArray(pRes.data) ? pRes.data : []);
       setLabOrders(Array.isArray(lRes.data) ? lRes.data : []);
       setPrescriptions(Array.isArray(rxRes.data) ? rxRes.data : []);
       setIcdCodes(Array.isArray(icdRes.data) ? icdRes.data : []);
+      setWaitingQueue(Array.isArray(wRes.data) ? wRes.data : []);
     } catch (e) {
       setError(getApiErrorMessage(e, 'Unable to load patient records.'));
     } finally {
@@ -294,10 +300,16 @@ export default function Patients() {
   });
 
   const inLabPatientIds = new Set(inLabOrders.map((o) => o.patientId));
+  const calledPatientIds = new Set(
+    waitingQueue.filter((w) => w.status === 'Called').map((w) => w.patientId)
+  );
 
-  // 2) Active Consultation Queue: patients not currently in Lab and not marked completed/prescribed
+  // 2) Active Consultation Queue: only patients called from the Waiting Room, not currently in Lab and not marked completed/prescribed
   const activeQueue = patients.filter(
-    (p) => !inLabPatientIds.has(p.patientId) && !completedIds.has(p.patientId)
+    (p) =>
+      calledPatientIds.has(p.patientId) &&
+      !inLabPatientIds.has(p.patientId) &&
+      !completedIds.has(p.patientId)
   );
 
   const patientMap = new Map(patients.map((p) => [p.patientId, p]));
@@ -512,7 +524,7 @@ export default function Patients() {
               return (
                 <p className="py-8 text-sm text-slate-500">
                   {tab === 'queue'
-                    ? 'No patients waiting in the active consultation queue. Check "In Lab" or "All Patients".'
+                    ? 'No patients in active consultation. Reception must check in the patient by phone number, then a Doctor or Nurse must call them from the Waiting Room.'
                     : 'No patient records found.'}
                 </p>
               );
@@ -533,6 +545,7 @@ export default function Patients() {
                   <tbody>
                     {list.map((p) => {
                       const isExpanded = historyPatientId === p.patientId;
+                      const canAct = tab === 'queue' || calledPatientIds.has(p.patientId);
                       return (
                         <React.Fragment key={p.patientId}>
                           <tr className="border-t border-slate-100 hover:bg-slate-50/70">
@@ -549,7 +562,7 @@ export default function Patients() {
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                {canClinicalWrite && (
+                                {canAct && canClinicalWrite && (
                                   <>
                                     <button
                                       type="button"
@@ -569,7 +582,7 @@ export default function Patients() {
                                     </button>
                                   </>
                                 )}
-                                {canLabOrder && (
+                                {canAct && canLabOrder && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
@@ -579,7 +592,7 @@ export default function Patients() {
                                     <span>Send to Lab</span>
                                   </button>
                                 )}
-                                {canPharmPrescribe && (
+                                {canAct && canPharmPrescribe && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
@@ -589,7 +602,7 @@ export default function Patients() {
                                     <span>Send to Pharmacy</span>
                                   </button>
                                 )}
-                                {canBedsAssign && (
+                                {canAct && canBedsAssign && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
