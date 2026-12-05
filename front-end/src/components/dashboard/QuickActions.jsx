@@ -75,13 +75,6 @@ const ACTIONS = [
         theme: 'bg-teal-50 text-teal-600',
     },
     {
-        title: 'Billing & invoices',
-        description: 'Invoices and payments',
-        path: '/billing',
-        icon: Wallet,
-        theme: 'bg-amber-50 text-amber-600',
-    },
-    {
         title: 'Revenue',
         description: 'Financial performance',
         path: '/revenue',

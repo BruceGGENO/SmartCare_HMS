@@ -1,110 +1,150 @@
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.Application.DTOs.Requests;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
+using SmartCare.API.Models.Requests;
+using SmartCare.API.Models.Responses;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class LabController : ControllerBase
+public class LabController : ControllerBase
 {
-    private readonly ILabService _lab;
-    private readonly ICurrentUser _currentUser;
-    private readonly IAuditLogger _audit;
-    private readonly IValidator<CreateLabOrderRequest> _createValidator;
-    private readonly IValidator<FileLabResultRequest> _resultValidator;
+    private readonly ApiContext _context;
 
-    public LabController(
-        ILabService lab, ICurrentUser currentUser, IAuditLogger audit,
-        IValidator<CreateLabOrderRequest> createValidator,
-        IValidator<FileLabResultRequest> resultValidator)
-    {
-        _lab = lab;
-        _currentUser = currentUser;
-        _audit = audit;
-        _createValidator = createValidator;
-        _resultValidator = resultValidator;
-    }
+    public LabController(ApiContext context) => _context = context;
 
     [HttpGet("tests")]
     [Authorize(Policy = AppPermissions.LabRead)]
-    public async Task<IActionResult> Tests(CancellationToken ct) => Ok(await _lab.ListTestsAsync(ct));
+    public async Task<IActionResult> Tests(CancellationToken ct)
+    {
+        var list = await _context.LabTest
+            .OrderBy(t => t.Name)
+            .Select(t => new LabTestResponse
+            {
+                LabTestId = t.LabTestId,
+                Code = t.Code,
+                Name = t.Name,
+                Specimen = t.Specimen
+            }).ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpGet("orders")]
     [Authorize(Policy = AppPermissions.LabRead)]
-    public async Task<IActionResult> Orders([FromQuery] int? patientId, [FromQuery] string? status, CancellationToken ct) =>
-        Ok(await _lab.ListOrdersAsync(patientId, status, ct));
+    public async Task<IActionResult> Orders([FromQuery] int? patientId, CancellationToken ct)
+    {
+        var list = await (
+            from o in _context.LabOrder
+            join p in _context.Patient on o.PatientId equals p.PatientId
+            join t in _context.LabTest on o.LabTestId equals t.LabTestId
+            where patientId == null || o.PatientId == patientId.Value
+            orderby o.OrderedAtUtc descending
+            select new LabOrderResponse
+            {
+                LabOrderId = o.LabOrderId,
+                PatientId = o.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                LabTestId = o.LabTestId,
+                TestCode = t.Code,
+                TestName = t.Name,
+                OrderedByUserId = o.OrderedByUserId,
+                Status = o.Status,
+                ResultValue = o.ResultValue,
+                ResultNotes = o.ResultNotes,
+                ResultedByUserId = o.ResultedByUserId,
+                OrderedAtUtc = o.OrderedAtUtc,
+                ResultedAtUtc = o.ResultedAtUtc
+            }).ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpGet("orders/{id:int}")]
     [Authorize(Policy = AppPermissions.LabRead)]
     public async Task<IActionResult> GetOrder(int id, CancellationToken ct)
     {
-        var item = await _lab.GetOrderAsync(id, ct);
-        return item is null ? NotFound() : Ok(item);
+        var item = await GetOrderByIdAsync(id, ct);
+        return item == null ? NotFound() : Ok(item);
     }
 
     [HttpPost("orders")]
     [Authorize(Policy = AppPermissions.LabOrder)]
-    public async Task<IActionResult> Create([FromBody] CreateLabOrderRequest request, CancellationToken ct)
+    public async Task<IActionResult> Order([FromBody] CreateLabOrderRequest request, CancellationToken ct)
     {
-        var validation = await _createValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (request.PatientId <= 0 || request.LabTestId <= 0)
+            return BadRequest(new ApiMessageResponse { Message = "Patient and Lab Test are required." });
 
-        Guid? actor = Guid.TryParse(_currentUser.UserId, out var id) ? id : null;
-        try
+        if (!await _context.Patient.AnyAsync(p => p.PatientId == request.PatientId, ct))
+            return BadRequest(new ApiMessageResponse { Message = "Patient not found." });
+
+        if (!await _context.LabTest.AnyAsync(t => t.LabTestId == request.LabTestId, ct))
+            return BadRequest(new ApiMessageResponse { Message = "Lab test not found." });
+
+        var order = new LabOrder
         {
-            var created = await _lab.CreateOrderAsync(request.PatientId, request.LabTestId, actor, ct);
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Lab.Order",
-                EntityType = "LabOrder",
-                EntityId = created.LabOrderId.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, ct);
-            return CreatedAtAction(nameof(GetOrder), new { id = created.LabOrderId }, created);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new ApiMessageResponse { Message = ex.Message });
-        }
+            PatientId = request.PatientId,
+            LabTestId = request.LabTestId,
+            OrderedByUserId = ControllerHelper.GetUserId(User),
+            Status = "Ordered",
+            OrderedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.LabOrder.Add(order);
+        await _context.SaveChangesAsync(ct);
+
+        var created = await GetOrderByIdAsync(order.LabOrderId, ct);
+        await ControllerHelper.LogAuditAsync(_context, "Lab.Order", "LabOrder", order.LabOrderId.ToString(), User, "Success", ct);
+        return CreatedAtAction(nameof(GetOrder), new { id = order.LabOrderId }, created);
     }
 
     [HttpPost("orders/{id:int}/result")]
     [Authorize(Policy = AppPermissions.LabResult)]
-    public async Task<IActionResult> FileResult(int id, [FromBody] FileLabResultRequest request, CancellationToken ct)
+    public async Task<IActionResult> RecordResult(int id, [FromBody] FileLabResultRequest request, CancellationToken ct)
     {
-        var validation = await _resultValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (string.IsNullOrWhiteSpace(request.ResultValue))
+            return BadRequest(new ApiMessageResponse { Message = "Result value is required." });
 
-        if (await _lab.GetOrderAsync(id, ct) is null)
-            return NotFound();
+        var order = await _context.LabOrder.FindAsync([id], ct);
+        if (order == null) return Conflict(new ApiMessageResponse { Message = "Lab order not found." });
+        if (order.Status == "Completed") return Conflict(new ApiMessageResponse { Message = "Result already recorded." });
 
-        Guid? actor = Guid.TryParse(_currentUser.UserId, out var uid) ? uid : null;
-        try
-        {
-            var updated = await _lab.FileResultAsync(id, request.ResultValue, request.ResultNotes, actor, ct);
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Lab.Result",
-                EntityType = "LabOrder",
-                EntityId = id.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, ct);
-            return Ok(updated);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new ApiMessageResponse { Message = ex.Message });
-        }
+        order.Status = "Completed";
+        order.ResultValue = request.ResultValue.Trim();
+        order.ResultNotes = string.IsNullOrWhiteSpace(request.ResultNotes) ? null : request.ResultNotes.Trim();
+        order.ResultedByUserId = ControllerHelper.GetUserId(User);
+        order.ResultedAtUtc = DateTimeOffset.UtcNow;
+        await _context.SaveChangesAsync(ct);
+
+        var item = await GetOrderByIdAsync(id, ct);
+        await ControllerHelper.LogAuditAsync(_context, "Lab.Result", "LabOrder", id.ToString(), User, "Success", ct);
+        return Ok(item);
     }
+
+    private async Task<LabOrderResponse?> GetOrderByIdAsync(int id, CancellationToken ct) =>
+        await (
+            from o in _context.LabOrder
+            join p in _context.Patient on o.PatientId equals p.PatientId
+            join t in _context.LabTest on o.LabTestId equals t.LabTestId
+            where o.LabOrderId == id
+            select new LabOrderResponse
+            {
+                LabOrderId = o.LabOrderId,
+                PatientId = o.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                LabTestId = o.LabTestId,
+                TestCode = t.Code,
+                TestName = t.Name,
+                OrderedByUserId = o.OrderedByUserId,
+                Status = o.Status,
+                ResultValue = o.ResultValue,
+                ResultNotes = o.ResultNotes,
+                ResultedByUserId = o.ResultedByUserId,
+                OrderedAtUtc = o.OrderedAtUtc,
+                ResultedAtUtc = o.ResultedAtUtc
+            }).FirstOrDefaultAsync(ct);
 }

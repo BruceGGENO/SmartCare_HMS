@@ -33,7 +33,6 @@ const WaitingRoom = lazy(() => import('./pages/WaitingRoom'));
 const Discharge = lazy(() => import('./pages/Discharge'));
 const Pharmacy = lazy(() => import('./pages/Pharmacy'));
 const Lab = lazy(() => import('./pages/Lab'));
-const Billing = lazy(() => import('./pages/Billing'));
 const Revenue = lazy(() => import('./pages/Revenue'));
 const Occupancy = lazy(() => import('./pages/Occupancy'));
 const Portal = lazy(() => import('./pages/Portal'));

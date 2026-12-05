@@ -1,262 +1,298 @@
-using FluentValidation;
+using System.Security.Claims;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
-using SmartCare.Application.DTOs.Requests;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
-using SmartCare.Infrastructure.Configurations;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
+using SmartCare.API.Models.Requests;
+using SmartCare.API.Models.Responses;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class AuthController : ControllerBase
+public class AuthController : ControllerBase
 {
     private const string RefreshCookieName = "smartcare_refresh";
 
-    private readonly IAuthService _auth;
-    private readonly IOtpService _otp;
-    private readonly ITotpService _totp;
-    private readonly IJwtTokenService _tokens;
-    private readonly ICurrentUser _currentUser;
+    private readonly ApiContext _context;
+    private readonly IConfiguration _config;
+    private readonly IDataProtectionProvider _protection;
     private readonly IWebHostEnvironment _env;
-    private readonly IAuditLogger _audit;
-    private readonly IValidator<LoginRequest> _loginValidator;
-    private readonly IValidator<OtpRequest> _otpRequestValidator;
-    private readonly IValidator<OtpLoginRequest> _otpLoginValidator;
-    private readonly JwtOptions _jwtOptions;
 
     public AuthController(
-        IAuthService auth,
-        IOtpService otp,
-        ITotpService totp,
-        IJwtTokenService tokens,
-        ICurrentUser currentUser,
-        IWebHostEnvironment env,
-        IAuditLogger audit,
-        IOptions<JwtOptions> jwtOptions,
-        IValidator<LoginRequest> loginValidator,
-        IValidator<OtpRequest> otpRequestValidator,
-        IValidator<OtpLoginRequest> otpLoginValidator)
+        ApiContext context,
+        IConfiguration config,
+        IDataProtectionProvider protection,
+        IWebHostEnvironment env)
     {
-        _auth = auth;
-        _otp = otp;
-        _totp = totp;
-        _tokens = tokens;
-        _currentUser = currentUser;
+        _context = context;
+        _config = config;
+        _protection = protection;
         _env = env;
-        _audit = audit;
-        _jwtOptions = jwtOptions.Value;
-        _loginValidator = loginValidator;
-        _otpRequestValidator = otpRequestValidator;
-        _otpLoginValidator = otpLoginValidator;
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var validation = await _loginValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest(new ApiMessageResponse { Message = "Username and password are required." });
 
-                var result = await _auth.LoginAsync(request.UserName, request.Password, cancellationToken);
-        await _audit.LogAsync(new AuditEvent
+        var userName = request.UserName.Trim();
+        var user = await _context.User.FirstOrDefaultAsync(u => u.UserName == userName, ct);
+
+        if (user == null || !user.IsActive)
         {
-            Action = "Auth.Login",
-            EntityType = "User",
-            EntityId = result.User?.UserId.ToString() ?? request.UserName,
-            ActorUserId = result.User?.UserId.ToString() ?? request.UserName,
-            Outcome = result.Succeeded ? "Success:Password" : (result.IsLockedOut ? "Failure:Locked" : "Failure:Password")
-        }, cancellationToken);
-        if (!result.Succeeded || result.User is null)
-        {
-            var status = result.IsLockedOut ? StatusCodes.Status423Locked : StatusCodes.Status401Unauthorized;
-            return StatusCode(status, new ApiMessageResponse { Message = result.Error });
+            await ControllerHelper.LogAuditAsync(_context, "Auth.Login", "User", userName, User, "Failure:Password", ct);
+            return Unauthorized(new ApiMessageResponse { Message = "Invalid username or password." });
         }
 
-        var isPrivileged = result.User.Roles.Any(r =>
-            string.Equals(r, AppRoles.SuperAdmin, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(r, AppRoles.HospitalAdmin, StringComparison.OrdinalIgnoreCase));
+        if (user.LockoutEndUtc != null && user.LockoutEndUtc > DateTimeOffset.UtcNow)
+        {
+            await ControllerHelper.LogAuditAsync(_context, "Auth.Login", "User", user.UserId.ToString(), User, "Failure:Locked", ct);
+            return StatusCode(StatusCodes.Status423Locked, new ApiMessageResponse { Message = "Account is temporarily locked. Try again later." });
+        }
+
+        if (!SecurityHelper.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt))
+        {
+            user.FailedLoginCount++;
+            if (user.FailedLoginCount >= 5)
+                user.LockoutEndUtc = DateTimeOffset.UtcNow.AddMinutes(15);
+            await _context.SaveChangesAsync(ct);
+            await ControllerHelper.LogAuditAsync(_context, "Auth.Login", "User", user.UserId.ToString(), User, "Failure:Password", ct);
+            return Unauthorized(new ApiMessageResponse { Message = "Invalid username or password." });
+        }
+
+        user.FailedLoginCount = 0;
+        user.LockoutEndUtc = null;
+        await _context.SaveChangesAsync(ct);
+
+        var roles = await _context.UserRole.Where(r => r.UserId == user.UserId).Select(r => r.RoleName).ToListAsync(ct);
+        var isPrivileged = roles.Any(r =>
+            r.Equals("Super Admin", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("Hospital Admin", StringComparison.OrdinalIgnoreCase));
 
         if (isPrivileged)
         {
-            var setup = await _totp.GetOrCreateSetupAsync(result.User, cancellationToken);
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Auth.MfaChallenge",
-                EntityType = "User",
-                EntityId = result.User.UserId.ToString(),
-                ActorUserId = result.User.UserId.ToString(),
-                Outcome = setup is not null ? "MfaSetupRequired" : "MfaRequired"
-            }, cancellationToken);
+            var existingTotp = await _context.UserTotp.FirstOrDefaultAsync(t => t.UserId == user.UserId, ct);
+            string? setupUri = null;
+            string? manualKey = null;
 
+            if (existingTotp == null || !existingTotp.IsConfirmed)
+            {
+                var secret = SecurityHelper.GenerateTotpSecret();
+                var encrypted = SecurityHelper.ProtectSecret(_config, secret);
+                if (existingTotp == null)
+                {
+                    _context.UserTotp.Add(new UserTotp
+                    {
+                        UserId = user.UserId,
+                        EncryptedSecret = encrypted,
+                        IsConfirmed = false,
+                        CreatedAtUtc = DateTime.UtcNow,
+                        UpdatedAtUtc = DateTime.UtcNow
+                    });
+                }
+                else
+                {
+                    existingTotp.EncryptedSecret = encrypted;
+                    existingTotp.UpdatedAtUtc = DateTime.UtcNow;
+                }
+                await _context.SaveChangesAsync(ct);
+
+                manualKey = secret;
+                setupUri = $"otpauth://totp/SmartCareHMS:{Uri.EscapeDataString(user.UserName)}?secret={secret}&issuer=SmartCareHMS";
+            }
+
+            await ControllerHelper.LogAuditAsync(_context, "Auth.MfaChallenge", "User", user.UserId.ToString(), User, setupUri != null ? "MfaSetupRequired" : "MfaRequired", ct);
             return Ok(new AuthResponse
             {
                 MfaRequired = true,
-                TotpSetupUri = setup?.OtpAuthUri,
-                TotpManualKey = setup?.ManualKey,
-                Message = setup is not null
+                TotpSetupUri = setupUri,
+                TotpManualKey = manualKey,
+                Message = setupUri != null
                     ? "First-time Authenticator setup: add this key in Microsoft or Google Authenticator, then enter the 6-digit code."
                     : "Enter the 6-digit code from Microsoft or Google Authenticator.",
-                User = new UserSummaryResponse { UserName = result.User.UserName }
+                User = new UserSummaryResponse { UserName = user.UserName }
             });
         }
 
-        return Ok(await CreateAuthResponseAsync(result.User, cancellationToken));
+        await ControllerHelper.LogAuditAsync(_context, "Auth.Login", "User", user.UserId.ToString(), User, "Success:Password", ct);
+        return Ok(await BuildAuthResponseAsync(user, roles, ct));
     }
 
     [HttpPost("login/mfa")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> VerifyMfa([FromBody] OtpLoginRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> VerifyMfa([FromBody] OtpLoginRequest request, CancellationToken ct)
     {
-        var validation = await _otpLoginValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Code))
+            return BadRequest(new ApiMessageResponse { Message = "Username and 6-digit code are required." });
 
-        var result = await _totp.VerifyLoginTotpAsync(request.UserName, request.Code, cancellationToken);
-        await _audit.LogAsync(new AuditEvent
+        var user = await _context.User.FirstOrDefaultAsync(u => u.UserName == request.UserName.Trim() && u.IsActive, ct);
+        if (user == null)
+            return Unauthorized(new ApiMessageResponse { Message = "Invalid authenticator code." });
+
+        var totp = await _context.UserTotp.FirstOrDefaultAsync(t => t.UserId == user.UserId, ct);
+        if (totp == null)
+            return Unauthorized(new ApiMessageResponse { Message = "Authenticator is not configured for this user." });
+
+        string secret;
+        try { secret = SecurityHelper.UnprotectSecret(_config, totp.EncryptedSecret); }
+        catch { return Unauthorized(new ApiMessageResponse { Message = "Authenticator key could not be decrypted. Please re-enroll." }); }
+
+        if (!SecurityHelper.VerifyTotpCode(secret, request.Code))
         {
-            Action = "Auth.MfaVerify",
-            EntityType = "User",
-            EntityId = result.User?.UserId.ToString() ?? request.UserName,
-            ActorUserId = result.User?.UserId.ToString() ?? request.UserName,
-            Outcome = result.Succeeded ? "Success:MFA" : "Failure:MFA"
-        }, cancellationToken);
+            await ControllerHelper.LogAuditAsync(_context, "Auth.MfaVerify", "User", user.UserId.ToString(), User, "Failure:MFA", ct);
+            return Unauthorized(new ApiMessageResponse { Message = "Invalid or expired authenticator code." });
+        }
 
-        if (!result.Succeeded || result.User is null)
-            return Unauthorized(new ApiMessageResponse { Message = result.Error });
+        if (!totp.IsConfirmed)
+        {
+            totp.IsConfirmed = true;
+            totp.UpdatedAtUtc = DateTime.UtcNow;
+            await _context.SaveChangesAsync(ct);
+        }
 
-        return Ok(await CreateAuthResponseAsync(result.User, cancellationToken));
+        var roles = await _context.UserRole.Where(r => r.UserId == user.UserId).Select(r => r.RoleName).ToListAsync(ct);
+        await ControllerHelper.LogAuditAsync(_context, "Auth.MfaVerify", "User", user.UserId.ToString(), User, "Success:MFA", ct);
+        return Ok(await BuildAuthResponseAsync(user, roles, ct));
     }
 
     [HttpPost("refresh")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest? request, CancellationToken ct)
     {
-        var rawRefreshToken = Request.Cookies[RefreshCookieName] ?? request?.RefreshToken ?? string.Empty;
-        var rotated = await _auth.RotateRefreshTokenAsync(
-            rawRefreshToken,
-            _jwtOptions.RefreshTokenDays,
-            cancellationToken);
-
-        await _audit.LogAsync(new AuditEvent
-        {
-            Action = "Auth.Refresh",
-            EntityType = "User",
-            EntityId = rotated.User?.UserId.ToString() ?? "Unknown",
-            ActorUserId = rotated.User?.UserId.ToString() ?? "Anonymous",
-            Outcome = rotated.Succeeded ? "Success" : "Failure"
-        }, cancellationToken);
-
-        if (!rotated.Succeeded || rotated.User is null)
+        var raw = Request.Cookies[RefreshCookieName] ?? request?.RefreshToken ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
         {
             DeleteRefreshCookie();
-            return Unauthorized(new ApiMessageResponse { Message = rotated.Error });
+            return Unauthorized(new ApiMessageResponse { Message = "Missing refresh token." });
         }
 
-        var (token, expires) = _tokens.CreateAccessToken(rotated.User);
-        SetRefreshCookie(rotated.RefreshToken, rotated.RefreshExpiresAtUtc);
-        return Ok(new AuthResponse
+        var hash = SecurityHelper.Sha256Hex(raw);
+        var token = await _context.RefreshToken.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
+        if (token == null || token.RevokedAtUtc != null || token.ExpiresAtUtc <= DateTimeOffset.UtcNow)
         {
-            AccessToken = token,
-            ExpiresAtUtc = expires,
-            RefreshTokenExpiresAtUtc = rotated.RefreshExpiresAtUtc,
-            User = ToSummary(rotated.User)
-        });
+            DeleteRefreshCookie();
+            return Unauthorized(new ApiMessageResponse { Message = "Invalid or expired refresh token." });
+        }
+
+        var user = await _context.User.FirstOrDefaultAsync(u => u.UserId == token.UserId && u.IsActive, ct);
+        if (user == null)
+        {
+            DeleteRefreshCookie();
+            return Unauthorized(new ApiMessageResponse { Message = "User is inactive." });
+        }
+
+        token.RevokedAtUtc = DateTimeOffset.UtcNow;
+        var roles = await _context.UserRole.Where(r => r.UserId == user.UserId).Select(r => r.RoleName).ToListAsync(ct);
+        return Ok(await BuildAuthResponseAsync(user, roles, ct, token));
     }
 
     [HttpGet("me")]
     [Authorize]
-    [ProducesResponseType(typeof(UserSummaryResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> Me(CancellationToken cancellationToken)
+    public async Task<IActionResult> Me(CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_currentUser.UserName))
-            return Unauthorized();
+        var userId = ControllerHelper.GetUserId(User);
+        if (userId == null) return Unauthorized();
 
-        var user = await _auth.FindByUserNameAsync(_currentUser.UserName, cancellationToken);
-        if (user is null || !user.IsActive)
-            return Unauthorized();
+        var user = await _context.User.FirstOrDefaultAsync(u => u.UserId == userId.Value, ct);
+        if (user == null) return Unauthorized();
 
-        return Ok(ToSummary(user));
+        var roles = await _context.UserRole.Where(r => r.UserId == user.UserId).Select(r => r.RoleName).ToListAsync(ct);
+        var perms = await _context.RolePermission
+            .Where(rp => roles.Contains(rp.RoleName))
+            .Select(rp => rp.PermissionCode)
+            .Distinct()
+            .OrderBy(p => p)
+            .ToListAsync(ct);
+
+        return Ok(new UserSummaryResponse
+        {
+            UserId = user.UserId,
+            UserName = user.UserName,
+            DisplayName = user.DisplayName,
+            Roles = roles,
+            Permissions = perms
+        });
     }
 
     [HttpPost("logout")]
     [Authorize]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest? request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest? request, CancellationToken ct)
     {
-        var rawRefreshToken = Request.Cookies[RefreshCookieName] ?? request?.RefreshToken;
-        Guid? uid = Guid.TryParse(_currentUser.UserId, out var parsed) ? parsed : null;
-        await _auth.RevokeRefreshTokenAsync(rawRefreshToken, uid, cancellationToken);
+        var raw = Request.Cookies[RefreshCookieName] ?? request?.RefreshToken;
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var hash = SecurityHelper.Sha256Hex(raw);
+            var token = await _context.RefreshToken.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
+            if (token != null && token.RevokedAtUtc == null)
+            {
+                token.RevokedAtUtc = DateTimeOffset.UtcNow;
+                await _context.SaveChangesAsync(ct);
+            }
+        }
         DeleteRefreshCookie();
-        return Ok(new ApiMessageResponse { Message = "Signed out. Refresh token revoked." });
+        return Ok(new ApiMessageResponse { Message = "Signed out." });
     }
 
-    private async Task<AuthResponse> CreateAuthResponseAsync(AuthUser user, CancellationToken cancellationToken)
+    private async Task<AuthResponse> BuildAuthResponseAsync(User user, List<string> roles, CancellationToken ct, RefreshToken? rotatedFrom = null)
     {
-        var (token, expires) = _tokens.CreateAccessToken(user);
-        var (refreshToken, refreshExpires) = await _auth.CreateRefreshTokenAsync(
-            user.UserId,
-            _jwtOptions.RefreshTokenDays,
-            cancellationToken);
+        var perms = await _context.RolePermission
+            .Where(rp => roles.Contains(rp.RoleName))
+            .Select(rp => rp.PermissionCode)
+            .Distinct()
+            .OrderBy(p => p)
+            .ToListAsync(ct);
 
-        SetRefreshCookie(refreshToken, refreshExpires);
+        var (accessToken, expiresAt) = SecurityHelper.CreateJwtToken(_config, user.UserId, user.UserName, user.DisplayName, user.SessionVersion, roles, perms);
+
+        var rawRefresh = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var days = _config.GetValue("Jwt:RefreshTokenDays", 7);
+        var refreshEntity = new RefreshToken
+        {
+            RefreshTokenId = Guid.NewGuid(),
+            UserId = user.UserId,
+            TokenHash = SecurityHelper.Sha256Hex(rawRefresh),
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(days)
+        };
+        _context.RefreshToken.Add(refreshEntity);
+        if (rotatedFrom != null)
+            rotatedFrom.ReplacedByTokenId = refreshEntity.RefreshTokenId;
+
+        await _context.SaveChangesAsync(ct);
+
+        Response.Cookies.Append(RefreshCookieName, rawRefresh, new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = !_env.IsDevelopment(),
+            Expires = refreshEntity.ExpiresAtUtc
+        });
 
         return new AuthResponse
         {
-            AccessToken = token,
-            ExpiresAtUtc = expires,
-            RefreshTokenExpiresAtUtc = refreshExpires,
-            User = ToSummary(user)
+            AccessToken = accessToken,
+            ExpiresAtUtc = expiresAt,
+            User = new UserSummaryResponse
+            {
+                UserId = user.UserId,
+                UserName = user.UserName,
+                DisplayName = user.DisplayName,
+                Roles = roles,
+                Permissions = perms
+            }
         };
     }
 
-    private void SetRefreshCookie(string refreshToken, DateTimeOffset expiresAtUtc)
-    {
-        Response.Cookies.Append(RefreshCookieName, refreshToken, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = Request.IsHttps,
-            SameSite = SameSiteMode.Lax,
-            Path = "/api/auth",
-            Expires = expiresAtUtc
-        });
-    }
-
-    private void DeleteRefreshCookie()
-    {
-        Response.Cookies.Delete(RefreshCookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = Request.IsHttps,
-            SameSite = SameSiteMode.Lax,
-            Path = "/api/auth"
-        });
-    }
-
-    private static UserSummaryResponse ToSummary(AuthUser user) => new()
-    {
-        UserId = user.UserId,
-        UserName = user.UserName,
-        DisplayName = user.DisplayName,
-        Roles = user.Roles,
-        Permissions = user.Permissions
-    };
+    private void DeleteRefreshCookie() => Response.Cookies.Delete(RefreshCookieName);
 }

@@ -1,123 +1,96 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Infrastructure;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class DocumentsController : ControllerBase
+public class DocumentsController : ControllerBase
 {
-    private const long RequestLimitBytes = 6 * 1024 * 1024;
+    private readonly ApiContext _context;
+    private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
 
-    private readonly IFileStorage _files;
-    private readonly IAuditLogger _audit;
-    private readonly ICurrentUser _currentUser;
-
-    public DocumentsController(IFileStorage files, IAuditLogger audit, ICurrentUser currentUser)
+    public DocumentsController(ApiContext context, IWebHostEnvironment env, IConfiguration config)
     {
-        _files = files;
-        _audit = audit;
-        _currentUser = currentUser;
+        _context = context;
+        _env = env;
+        _config = config;
     }
 
     [HttpPost]
-    [Authorize(Policy = "documents.upload")]
-    [RequestSizeLimit(RequestLimitBytes)]
-    [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
+    [Authorize(Policy = AppPermissions.DocumentsUpload)]
     public async Task<IActionResult> Upload(
-        IFormFile? file,
+        IFormFile file,
         [FromForm] string? entityType,
         [FromForm] string? entityId,
-        CancellationToken cancellationToken)
+        CancellationToken ct)
     {
-        if (file is null || file.Length == 0)
-            return BadRequest(new ApiMessageResponse { Message = "Choose a PDF, JPG or PNG file." });
+        if (file == null || file.Length == 0)
+            return BadRequest(new { message = "File is required." });
 
-        try
+        var maxBytes = _config.GetValue("FileStorage:MaxFileBytes", 5 * 1024 * 1024);
+        if (file.Length > maxBytes)
+            return BadRequest(new { message = $"File exceeds max allowed size ({maxBytes} bytes)." });
+
+        var root = Path.Combine(_env.ContentRootPath, _config.GetValue("FileStorage:RootPath", "App_Data/uploads")!);
+        Directory.CreateDirectory(root);
+
+        var docId = Guid.NewGuid();
+        var storedName = $"{docId:N}.bin";
+        var fullPath = Path.Combine(root, storedName);
+
+        await using (var input = file.OpenReadStream())
+        await using (var output = System.IO.File.Create(fullPath))
         {
-            await using var stream = file.OpenReadStream();
-            var saved = await _files.SaveAsync(
-                stream,
-                file.FileName,
-                file.ContentType,
-                entityType,
-                entityId,
-                _currentUser.UserId,
-                cancellationToken);
-
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Document.Create",
-                EntityType = string.IsNullOrWhiteSpace(entityType) ? "Document" : entityType,
-                EntityId = entityId ?? saved.DocumentId.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, cancellationToken);
-
-            return CreatedAtAction(nameof(GetMetadata), new { id = saved.DocumentId }, ToResponse(saved));
+            await input.CopyToAsync(output, ct);
         }
-        catch (ArgumentException ex)
+
+        var doc = new Document
         {
-            return BadRequest(new ApiMessageResponse { Message = ex.Message });
-        }
+            DocumentId = docId,
+            OriginalFileName = Path.GetFileName(file.FileName),
+            ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+            SizeBytes = (int)file.Length,
+            StoredFileName = storedName,
+            EntityType = string.IsNullOrWhiteSpace(entityType) ? null : entityType.Trim(),
+            EntityId = string.IsNullOrWhiteSpace(entityId) ? null : entityId.Trim(),
+            UploadedByUserId = ControllerHelper.GetUserId(User)?.ToString(),
+            UploadedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.Document.Add(doc);
+        await _context.SaveChangesAsync(ct);
+
+        await ControllerHelper.LogAuditAsync(_context, "Documents.Upload", "Document", doc.DocumentId.ToString(), User, "Success", ct);
+        return CreatedAtAction(nameof(Metadata), new { id = doc.DocumentId }, doc);
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = "documents.read")]
-    [ProducesResponseType(typeof(DocumentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetMetadata(Guid id, CancellationToken cancellationToken)
+    [Authorize(Policy = AppPermissions.DocumentsRead)]
+    public async Task<IActionResult> Metadata(Guid id, CancellationToken ct)
     {
-        var metadata = await _files.GetMetadataAsync(id, cancellationToken);
-        return metadata is null ? NotFound() : Ok(ToResponse(metadata));
+        var doc = await _context.Document.FindAsync([id], ct);
+        return doc == null ? NotFound() : Ok(doc);
     }
 
     [HttpGet("{id:guid}/download")]
-    [Authorize(Policy = "documents.read")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Download(Guid id, CancellationToken cancellationToken)
+    [Authorize(Policy = AppPermissions.DocumentsRead)]
+    public async Task<IActionResult> Download(Guid id, CancellationToken ct)
     {
-        try
-        {
-            var metadata = await _files.GetMetadataAsync(id, cancellationToken);
-            if (metadata is null)
-                return NotFound();
+        var doc = await _context.Document.FindAsync([id], ct);
+        if (doc == null) return NotFound();
 
-            var stream = await _files.OpenReadAsync(id, cancellationToken);
+        var root = Path.Combine(_env.ContentRootPath, _config.GetValue("FileStorage:RootPath", "App_Data/uploads")!);
+        var fullPath = Path.Combine(root, doc.StoredFileName);
+        if (!System.IO.File.Exists(fullPath)) return NotFound();
 
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Document.Read",
-                EntityType = "Document",
-                EntityId = id.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, cancellationToken);
-
-            return File(stream, metadata.ContentType, metadata.OriginalFileName);
-        }
-        catch (FileNotFoundException)
-        {
-            return NotFound();
-        }
+        var bytes = await System.IO.File.ReadAllBytesAsync(fullPath, ct);
+        return File(bytes, doc.ContentType, doc.OriginalFileName);
     }
-
-    private static DocumentResponse ToResponse(StoredDocument document) => new()
-    {
-        DocumentId = document.DocumentId,
-        OriginalFileName = document.OriginalFileName,
-        ContentType = document.ContentType,
-        SizeBytes = document.SizeBytes,
-        EntityType = document.EntityType,
-        EntityId = document.EntityId,
-        UploadedByUserId = document.UploadedByUserId,
-        UploadedAtUtc = document.UploadedAtUtc
-    };
 }

@@ -1,27 +1,26 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/public-services")]
 [EnableRateLimiting("public-services")]
-public sealed class PublicServicesController(
-    IPublicServicesService publicServices,
-    ICurrentUser current) : ControllerBase
+public class PublicServicesController : ControllerBase
 {
-    public sealed record DoctorInput(
-        Guid UserId,
-        [Required, StringLength(100)] string Specialty,
-        [Range(0, 23)] int StartHour,
-        [Range(1, 24)] int EndHour);
+    private readonly ApiContext _context;
 
-    public sealed record Registration(
+    public PublicServicesController(ApiContext context) => _context = context;
+
+    public record DoctorInput(Guid UserId, [Required, StringLength(100)] string Specialty, [Range(0, 23)] int StartHour, [Range(1, 24)] int EndHour);
+    public record Registration(
         [Required, StringLength(100, MinimumLength = 3)] string UserName,
         [Required, StringLength(128, MinimumLength = 12)] string Password,
         [StringLength(200)] string? FullName,
@@ -29,54 +28,232 @@ public sealed class PublicServicesController(
         DateTime? Birth,
         [StringLength(20)] string? Sex,
         [StringLength(48)] string? ActivationCode);
-
-    public sealed record Booking(Guid DoctorId, DateTimeOffset At);
-
-    public sealed record Visit(
-        [Required, StringLength(48, MinimumLength = 48)] string Code,
-        [Required, StringLength(200)] string VisitorName,
-        DateTimeOffset At);
-
-    private IActionResult ToActionResult<T>(PublicServiceResult<T> result) =>
-        result.Succeeded
-            ? Ok(result.Data)
-            : StatusCode(result.StatusCode, new { message = result.ErrorMessage });
+    public record Booking(Guid DoctorId, DateTimeOffset At);
+    public record Visit([Required, StringLength(48, MinimumLength = 48)] string Code, [Required, StringLength(200)] string VisitorName, DateTimeOffset At);
 
     [HttpGet("doctors"), AllowAnonymous]
-    public async Task<IActionResult> Doctors(CancellationToken ct) =>
-        Ok(await publicServices.GetDoctorsAsync(ct));
+    public async Task<IActionResult> Doctors(CancellationToken ct)
+    {
+        var list = await (
+            from p in _context.DoctorProfile
+            join u in _context.User on p.UserId equals u.UserId
+            join s in _context.Staff on u.UserId equals s.UserId
+            join d in _context.Department on s.DepartmentId equals d.DepartmentId
+            where u.IsActive && s.IsActive && d.IsActive
+            orderby d.Name, u.DisplayName
+            select new
+            {
+                u.UserId,
+                u.DisplayName,
+                Department = d.Name,
+                p.Specialty,
+                p.StartHour,
+                p.EndHour
+            }).ToListAsync(ct);
+
+        return Ok(list);
+    }
 
     [HttpPost("doctors"), Authorize(Policy = AppPermissions.StaffUpdate)]
-    public async Task<IActionResult> SaveDoctor(DoctorInput x, CancellationToken ct) =>
-        ToActionResult(await publicServices.SaveDoctorAsync(
-            new SavePublicDoctorRequest(x.UserId, x.Specialty, x.StartHour, x.EndHour), ct));
+    public async Task<IActionResult> SaveDoctor(DoctorInput x, CancellationToken ct)
+    {
+        if (x.EndHour <= x.StartHour)
+            return BadRequest(new { message = "End hour must be after start hour." });
+
+        var profile = await _context.DoctorProfile.FindAsync([x.UserId], ct);
+        if (profile == null)
+        {
+            _context.DoctorProfile.Add(new DoctorProfile
+            {
+                UserId = x.UserId,
+                Specialty = x.Specialty.Trim(),
+                StartHour = x.StartHour,
+                EndHour = x.EndHour
+            });
+        }
+        else
+        {
+            profile.Specialty = x.Specialty.Trim();
+            profile.StartHour = x.StartHour;
+            profile.EndHour = x.EndHour;
+        }
+        await _context.SaveChangesAsync(ct);
+        return Ok(new { message = "Doctor schedule saved." });
+    }
 
     [HttpPost("register"), AllowAnonymous]
-    public async Task<IActionResult> Register(Registration x, CancellationToken ct) =>
-        ToActionResult(await publicServices.RegisterAsync(
-            new PublicRegistrationRequest(x.UserName, x.Password, x.FullName, x.Phone, x.Birth, x.Sex, x.ActivationCode), ct));
+    public async Task<IActionResult> Register(Registration x, CancellationToken ct)
+    {
+        var userName = x.UserName.Trim();
+        if (await _context.User.AnyAsync(u => u.UserName == userName, ct))
+            return Conflict(new { message = "Username is already taken." });
+
+        await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+        var (hash, salt) = SecurityHelper.HashPassword(x.Password);
+        var user = new User
+        {
+            UserId = Guid.NewGuid(),
+            UserName = userName,
+            DisplayName = string.IsNullOrWhiteSpace(x.FullName) ? userName : x.FullName.Trim(),
+            PasswordHash = hash,
+            PasswordSalt = salt,
+            IsActive = true,
+            SessionVersion = 1,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.User.Add(user);
+        _context.UserRole.Add(new UserRole { UserId = user.UserId, RoleName = "Patient" });
+
+        Patient? patient = null;
+        if (!string.IsNullOrWhiteSpace(x.ActivationCode))
+        {
+            var codeHash = SecurityHelper.Sha256Hex(x.ActivationCode.Trim());
+            var act = await _context.PatientActivation.FirstOrDefaultAsync(a => a.CodeHash == codeHash && !a.Used && a.Expires > DateTime.UtcNow, ct);
+            if (act == null)
+                return BadRequest(new { message = "Invalid or expired activation code." });
+
+            act.Used = true;
+            patient = await _context.Patient.FindAsync([act.PatientId], ct);
+            if (patient != null) patient.UserId = user.UserId;
+        }
+        else
+        {
+            patient = new Patient
+            {
+                UserId = user.UserId,
+                Mrn = $"SC-{Guid.NewGuid():N}"[..19].ToUpperInvariant(),
+                FullName = user.DisplayName,
+                DateOfBirth = x.Birth.HasValue ? DateOnly.FromDateTime(x.Birth.Value) : null,
+                Phone = string.IsNullOrWhiteSpace(x.Phone) ? null : x.Phone.Trim(),
+                Sex = string.IsNullOrWhiteSpace(x.Sex) ? null : x.Sex.Trim(),
+                CreatedAtUtc = DateTimeOffset.UtcNow
+            };
+            _context.Patient.Add(patient);
+        }
+
+        await _context.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return Ok(new { user.UserId, patientId = patient?.PatientId, mrn = patient?.Mrn });
+    }
 
     [HttpPost("activation/{id:int}"), Authorize(Policy = AppPermissions.PatientsRegister)]
-    public async Task<IActionResult> Activation(int id, CancellationToken ct) =>
-        ToActionResult(await publicServices.IssueActivationAsync(id, ct));
+    public async Task<IActionResult> Activation(int id, CancellationToken ct)
+    {
+        if (!await _context.Patient.AnyAsync(p => p.PatientId == id, ct))
+            return NotFound(new { message = "Patient not found." });
+
+        var rawCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        _context.PatientActivation.Add(new PatientActivation
+        {
+            CodeHash = SecurityHelper.Sha256Hex(rawCode),
+            PatientId = id,
+            Expires = DateTime.UtcNow.AddDays(3),
+            Used = false
+        });
+        await _context.SaveChangesAsync(ct);
+        return Ok(new { code = rawCode });
+    }
 
     [HttpPost("book"), Authorize(Policy = AppPermissions.PortalAppointmentsRead)]
-    public async Task<IActionResult> Book(Booking x, CancellationToken ct) =>
-        ToActionResult(await publicServices.BookAsync(
-            Guid.Parse(current.UserId!),
-            new PublicBookingRequest(x.DoctorId, x.At),
-            ct));
+    public async Task<IActionResult> Book(Booking x, CancellationToken ct)
+    {
+        var userId = ControllerHelper.GetUserId(User);
+        if (userId == null) return Unauthorized();
+
+        var patient = await _context.Patient.FirstOrDefaultAsync(p => p.UserId == userId.Value, ct);
+        if (patient == null) return NotFound(new { message = "No patient profile linked to this account." });
+
+        var doctorInfo = await (
+            from p in _context.DoctorProfile
+            join s in _context.Staff on p.UserId equals s.UserId
+            join d in _context.Department on s.DepartmentId equals d.DepartmentId
+            where p.UserId == x.DoctorId && s.IsActive && d.IsActive
+            select new { Department = d.Name, p.StartHour, p.EndHour }
+        ).FirstOrDefaultAsync(ct);
+
+        if (doctorInfo == null)
+            return BadRequest(new { message = "Selected doctor is not available for booking." });
+
+        var scheduledUtc = x.At.UtcDateTime;
+        if (scheduledUtc <= DateTime.UtcNow)
+            return BadRequest(new { message = "Appointment must be in the future." });
+
+        var conflict = await _context.Appointment.AnyAsync(a =>
+            a.DoctorUserId == x.DoctorId &&
+            a.Status != "Cancelled" &&
+            a.ScheduledAtUtc == scheduledUtc, ct);
+        if (conflict)
+            return Conflict(new { message = "This time slot is already booked." });
+
+        var appt = new Appointment
+        {
+            PublicId = Guid.NewGuid(),
+            PatientId = patient.PatientId,
+            DoctorUserId = x.DoctorId,
+            Department = doctorInfo.Department,
+            ScheduledAtUtc = scheduledUtc,
+            Status = "Booked",
+            CheckInCode = SecurityHelper.GenerateCheckInCode(),
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.Appointment.Add(appt);
+        await _context.SaveChangesAsync(ct);
+
+        return Ok(new { appointmentId = appt.AppointmentId, checkInCode = appt.CheckInCode });
+    }
 
     [HttpPost("visit-code/{id:int}"), Authorize(Policy = AppPermissions.BedsAssign)]
-    public async Task<IActionResult> VisitCode(int id, CancellationToken ct) =>
-        ToActionResult(await publicServices.IssueVisitCodeAsync(id, ct));
+    public async Task<IActionResult> VisitCode(int id, CancellationToken ct)
+    {
+        if (!await _context.Admission.AnyAsync(a => a.AdmissionId == id && a.Status == "Admitted", ct))
+            return NotFound(new { message = "Active admission not found." });
+
+        var rawCode = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        _context.VisitAuthorization.Add(new VisitAuthorization
+        {
+            CodeHash = SecurityHelper.Sha256Hex(rawCode),
+            AdmissionId = id,
+            Expires = DateTime.UtcNow.AddDays(2),
+            Used = false
+        });
+        await _context.SaveChangesAsync(ct);
+        return Ok(new { code = rawCode });
+    }
 
     [HttpPost("visit"), AllowAnonymous]
-    public async Task<IActionResult> VisitBook(Visit x, CancellationToken ct) =>
-        ToActionResult(await publicServices.BookVisitAsync(
-            new PublicVisitRequest(x.Code, x.VisitorName, x.At), ct));
+    public async Task<IActionResult> VisitBook(Visit x, CancellationToken ct)
+    {
+        var hash = SecurityHelper.Sha256Hex(x.Code.Trim());
+        var auth = await _context.VisitAuthorization.FirstOrDefaultAsync(v => v.CodeHash == hash && !v.Used && v.Expires > DateTime.UtcNow, ct);
+        if (auth == null)
+            return BadRequest(new { message = "Invalid or expired visitor code." });
+
+        auth.Used = true;
+        var pass = new VisitorPass
+        {
+            PassCode = Guid.NewGuid(),
+            AdmissionId = auth.AdmissionId,
+            VisitorName = x.VisitorName.Trim(),
+            VisitAt = x.At.UtcDateTime,
+            Used = false
+        };
+        _context.VisitorPass.Add(pass);
+        await _context.SaveChangesAsync(ct);
+
+        return Ok(new { passCode = pass.PassCode, pass.VisitorName, pass.VisitAt });
+    }
 
     [HttpPost("verify-pass/{id:guid}"), Authorize(Policy = AppPermissions.BedsAssign)]
-    public async Task<IActionResult> Verify(Guid id, CancellationToken ct) =>
-        ToActionResult(await publicServices.VerifyVisitPassAsync(id, ct));
+    public async Task<IActionResult> Verify(Guid id, CancellationToken ct)
+    {
+        var pass = await _context.VisitorPass.FindAsync([id], ct);
+        if (pass == null || pass.Used)
+            return NotFound(new { message = "Invalid or already used visitor pass." });
+
+        pass.Used = true;
+        await _context.SaveChangesAsync(ct);
+        return Ok(new { pass.PassCode, pass.VisitorName, pass.AdmissionId, verified = true });
+    }
 }

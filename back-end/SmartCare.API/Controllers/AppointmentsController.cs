@@ -1,216 +1,257 @@
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.API.Extensions;
-using SmartCare.Application.DTOs.Requests;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
+using SmartCare.API.Models.Requests;
+using SmartCare.API.Models.Responses;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Policy = AppPermissions.AppointmentsRead)]
-public sealed class AppointmentsController : ControllerBase
+public class AppointmentsController : ControllerBase
 {
-    private readonly IAppointmentService _appointments;
-    private readonly IUserDepartmentService _userDepartments;
-    private readonly ICurrentUser _currentUser;
-    private readonly IAuditLogger _audit;
-    private readonly IValidator<BookAppointmentRequest> _bookValidator;
-    private readonly IValidator<RescheduleAppointmentRequest> _rescheduleValidator;
-    private readonly IValidator<CancelAppointmentRequest> _cancelValidator;
-    private readonly IValidator<CheckInRequest> _checkInValidator;
+    private readonly ApiContext _context;
 
-    public AppointmentsController(
-        IAppointmentService appointments,
-        IUserDepartmentService userDepartments,
-        ICurrentUser currentUser,
-        IAuditLogger audit,
-        IValidator<BookAppointmentRequest> bookValidator,
-        IValidator<RescheduleAppointmentRequest> rescheduleValidator,
-        IValidator<CancelAppointmentRequest> cancelValidator,
-        IValidator<CheckInRequest> checkInValidator)
-    {
-        _appointments = appointments;
-        _userDepartments = userDepartments;
-        _currentUser = currentUser;
-        _audit = audit;
-        _bookValidator = bookValidator;
-        _rescheduleValidator = rescheduleValidator;
-        _cancelValidator = cancelValidator;
-        _checkInValidator = checkInValidator;
-    }
+    public AppointmentsController(ApiContext context) => _context = context;
 
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<AppointmentResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> List([FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
     {
-        var isNurseOnly = _currentUser.IsInRole("Nurse")
-            && !_currentUser.IsInRole("Super Admin")
-            && !_currentUser.IsInRole("Hospital Admin")
-            && !_currentUser.IsInRole("Doctor");
+        var isNurseOnly = User.IsInRole("Nurse")
+            && !User.IsInRole("Super Admin")
+            && !User.IsInRole("Hospital Admin")
+            && !User.IsInRole("Doctor");
 
-        Guid? doctorId = !isNurseOnly && _currentUser.HasPermission(AppPermissions.AppointmentsRead) && !_currentUser.HasPermission(AppPermissions.AppointmentsBook)
-            ? ParseUserId()
+        Guid? doctorId = !isNurseOnly && ControllerHelper.HasPermission(User, AppPermissions.AppointmentsRead) && !ControllerHelper.HasPermission(User, AppPermissions.AppointmentsBook)
+            ? ControllerHelper.GetUserId(User)
             : null;
 
         var department = isNurseOnly
-            ? await _userDepartments.ResolveScopedDepartmentAsync(_currentUser, cancellationToken)
+            ? await ControllerHelper.ResolveScopedDepartmentAsync(_context, User, ct)
             : null;
 
-        var list = await _appointments.ListAsync(doctorId, null, department, cancellationToken);
-        return Ok(list.ApplyOptionalPagination(Response, page, pageSize));
+        var query =
+            from a in _context.Appointment
+            join p in _context.Patient on a.PatientId equals p.PatientId
+            join u in _context.User on a.DoctorUserId equals u.UserId
+            where (doctorId == null || a.DoctorUserId == doctorId.Value)
+               && (department == null || a.Department == department)
+            orderby a.ScheduledAtUtc descending
+            select new AppointmentResponse
+            {
+                Id = a.AppointmentId,
+                PublicId = a.PublicId,
+                PatientId = a.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                DoctorUserId = a.DoctorUserId,
+                DoctorName = u.DisplayName,
+                Department = a.Department,
+                ScheduledAtUtc = DateTime.SpecifyKind(a.ScheduledAtUtc, DateTimeKind.Utc),
+                Status = a.Status,
+                CancelReason = a.CancelReason,
+                CheckInCode = a.CheckInCode.Trim()
+            };
+
+        var list = await query.ToListAsync(ct);
+        return Ok(ControllerHelper.ApplyPagination(list, Response, page, pageSize));
     }
 
     [HttpGet("{id:int}")]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetById(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
-        var item = await _appointments.GetByIdAsync(id, cancellationToken);
-        return item is null ? NotFound() : Ok(item);
+        var item = await MapAppointmentByIdAsync(id, ct);
+        return item == null ? NotFound() : Ok(item);
     }
 
     [HttpGet("patients")]
     [Authorize(Policy = AppPermissions.AppointmentsPatientsRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<PatientListItemResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Patients(CancellationToken cancellationToken) =>
-        Ok(await _appointments.ListPatientsAsync(cancellationToken));
+    public async Task<IActionResult> Patients(CancellationToken ct)
+    {
+        var list = await _context.Patient
+            .OrderBy(p => p.FullName)
+            .Select(p => new PatientListItemResponse
+            {
+                PatientId = p.PatientId,
+                Mrn = p.Mrn,
+                FullName = p.FullName
+            })
+            .ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpGet("doctors")]
     [Authorize(Policy = AppPermissions.AppointmentsDoctorsRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<DoctorListItemResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Doctors(CancellationToken cancellationToken) =>
-        Ok(await _appointments.ListDoctorsAsync(cancellationToken));
+    public async Task<IActionResult> Doctors(CancellationToken ct)
+    {
+        var list = await (
+            from u in _context.User
+            join ur in _context.UserRole on u.UserId equals ur.UserId
+            where ur.RoleName == "Doctor" && u.IsActive
+            orderby u.DisplayName
+            select new DoctorListItemResponse
+            {
+                UserId = u.UserId,
+                DisplayName = u.DisplayName
+            }).ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpPost]
     [Authorize(Policy = AppPermissions.AppointmentsBook)]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Book([FromBody] BookAppointmentRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> Book([FromBody] BookAppointmentRequest request, CancellationToken ct)
     {
-        var validation = await _bookValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (request.PatientId <= 0 || request.DoctorUserId == Guid.Empty || string.IsNullOrWhiteSpace(request.Department))
+            return BadRequest(new ApiMessageResponse { Message = "Patient, doctor, and department are required." });
 
-        try
+        var scheduledUtc = request.ScheduledAtUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(request.ScheduledAtUtc, DateTimeKind.Utc)
+            : request.ScheduledAtUtc.ToUniversalTime();
+
+        if (scheduledUtc <= DateTime.UtcNow)
+            return BadRequest(new ApiMessageResponse { Message = "Appointment must be scheduled in the future." });
+
+        if (!await _context.Patient.AnyAsync(p => p.PatientId == request.PatientId, ct))
+            return BadRequest(new ApiMessageResponse { Message = "Patient not found." });
+
+        var doctorExists = await (
+            from u in _context.User
+            join ur in _context.UserRole on u.UserId equals ur.UserId
+            where u.UserId == request.DoctorUserId && ur.RoleName == "Doctor" && u.IsActive
+            select u.UserId).AnyAsync(ct);
+        if (!doctorExists)
+            return BadRequest(new ApiMessageResponse { Message = "Selected doctor is invalid or inactive." });
+
+        var hasConflict = await _context.Appointment.AnyAsync(a =>
+            a.DoctorUserId == request.DoctorUserId &&
+            a.Status != "Cancelled" &&
+            a.ScheduledAtUtc == scheduledUtc, ct);
+        if (hasConflict)
+            return Conflict(new ApiMessageResponse { Message = "That time slot is already booked for this doctor." });
+
+        var appointment = new Appointment
         {
-                        var booked = await _appointments.BookAsync(
-                request.PatientId,
-                request.DoctorUserId,
-                request.Department.Trim(),
-                request.ScheduledAtUtc,
-                cancellationToken);
+            PublicId = Guid.NewGuid(),
+            PatientId = request.PatientId,
+            DoctorUserId = request.DoctorUserId,
+            Department = request.Department.Trim(),
+            ScheduledAtUtc = scheduledUtc,
+            Status = "Booked",
+            CheckInCode = SecurityHelper.GenerateCheckInCode(),
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.Appointment.Add(appointment);
+        await _context.SaveChangesAsync(ct);
 
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Appointment.Create",
-                EntityType = "Appointment",
-                EntityId = booked.Id.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, cancellationToken);
+        var created = await MapAppointmentByIdAsync(appointment.AppointmentId, ct);
+        if (created != null)
+            created.CheckInQrSvg = SecurityHelper.BuildCheckInQrSvg(created.PublicId.ToString());
 
-            return CreatedAtAction(nameof(GetById), new { id = booked.Id }, booked);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new ApiMessageResponse { Message = ex.Message });
-        }
+        await ControllerHelper.LogAuditAsync(_context, "Appointment.Book", "Appointment", appointment.AppointmentId.ToString(), User, "Success", ct);
+        return CreatedAtAction(nameof(GetById), new { id = appointment.AppointmentId }, created);
     }
 
     [HttpPut("{id:int}/reschedule")]
     [Authorize(Policy = AppPermissions.AppointmentsReschedule)]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Reschedule(
-        int id,
-        [FromBody] RescheduleAppointmentRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Reschedule(int id, [FromBody] RescheduleAppointmentRequest request, CancellationToken ct)
     {
-        var validation = await _rescheduleValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        var appt = await _context.Appointment.FindAsync([id], ct);
+        if (appt == null) return NotFound();
 
-        if (await _appointments.GetByIdAsync(id, cancellationToken) is null)
-            return NotFound();
+        var scheduledUtc = request.ScheduledAtUtc.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(request.ScheduledAtUtc, DateTimeKind.Utc)
+            : request.ScheduledAtUtc.ToUniversalTime();
 
-        try
-        {
-            await _appointments.RescheduleAsync(id, request.ScheduledAtUtc, cancellationToken);
-            return Ok(await _appointments.GetByIdAsync(id, cancellationToken));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new ApiMessageResponse { Message = ex.Message });
-        }
+        if (scheduledUtc <= DateTime.UtcNow)
+            return BadRequest(new ApiMessageResponse { Message = "Appointment must be rescheduled to a future time." });
+
+        var conflict = await _context.Appointment.AnyAsync(a =>
+            a.AppointmentId != id &&
+            a.DoctorUserId == appt.DoctorUserId &&
+            a.Status != "Cancelled" &&
+            a.ScheduledAtUtc == scheduledUtc, ct);
+        if (conflict)
+            return Conflict(new ApiMessageResponse { Message = "That time slot is already booked for this doctor." });
+
+        appt.ScheduledAtUtc = scheduledUtc;
+        await _context.SaveChangesAsync(ct);
+
+        await ControllerHelper.LogAuditAsync(_context, "Appointment.Reschedule", "Appointment", id.ToString(), User, "Success", ct);
+        return Ok(new ApiMessageResponse { Message = "Appointment rescheduled." });
     }
 
     [HttpPost("{id:int}/cancel")]
     [Authorize(Policy = AppPermissions.AppointmentsCancel)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Cancel(
-        int id,
-        [FromBody] CancelAppointmentRequest request,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Cancel(int id, [FromBody] CancelAppointmentRequest request, CancellationToken ct)
     {
-        var validation = await _cancelValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        var appt = await _context.Appointment.FindAsync([id], ct);
+        if (appt == null) return NotFound();
 
-        if (await _appointments.GetByIdAsync(id, cancellationToken) is null)
-            return NotFound();
+        appt.Status = "Cancelled";
+        appt.CancelReason = request.Reason?.Trim();
+        await _context.SaveChangesAsync(ct);
 
-                await _appointments.CancelAsync(id, request.Reason.Trim(), cancellationToken);
-        await _audit.LogAsync(new AuditEvent
-        {
-            Action = "Appointment.Cancel",
-            EntityType = "Appointment",
-            EntityId = id.ToString(),
-            ActorUserId = _currentUser.UserId,
-            Outcome = "Success"
-        }, cancellationToken);
+        await ControllerHelper.LogAuditAsync(_context, "Appointment.Cancel", "Appointment", id.ToString(), User, "Success", ct);
         return Ok(new ApiMessageResponse { Message = "Appointment cancelled. The slot is free." });
     }
 
     [HttpPost("check-in")]
     [Authorize(Policy = AppPermissions.AppointmentsCheckIn)]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CheckIn([FromBody] CheckInRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CheckIn([FromBody] CheckInRequest request, CancellationToken ct)
     {
-        var validation = await _checkInValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        var raw = (request.Code ?? string.Empty).Trim();
+        if (raw.Length is < 8 or > 30)
+            return BadRequest(new ApiMessageResponse { Message = "Enter a valid phone number or 8-character check-in code." });
 
-                var item = await _appointments.CheckInAsync(request.Code, cancellationToken);
-        if (item is null)
+        var normalizedPhone = raw.Replace(" ", "").Replace("-", "");
+        var upperCode = raw.ToUpperInvariant();
+
+        var appt = await (
+            from a in _context.Appointment
+            join p in _context.Patient on a.PatientId equals p.PatientId
+            where a.Status == "Booked"
+               && (((p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalizedPhone) || a.CheckInCode == upperCode)
+            orderby a.ScheduledAtUtc ascending
+            select a).FirstOrDefaultAsync(ct);
+
+        if (appt == null)
             return NotFound(new ApiMessageResponse { Message = "No active booked appointment found for that phone number." });
 
-        await _audit.LogAsync(new AuditEvent
-        {
-            Action = "Appointment.CheckIn",
-            EntityType = "Appointment",
-            EntityId = item.Id.ToString(),
-            ActorUserId = _currentUser.UserId,
-            Outcome = "Success"
-        }, cancellationToken);
+        appt.Status = "CheckedIn";
+        appt.QueueStation ??= "Registration";
+        appt.QueueEnteredAtUtc ??= DateTime.UtcNow;
+        await _context.SaveChangesAsync(ct);
 
+        var item = await MapAppointmentByIdAsync(appt.AppointmentId, ct);
+        await ControllerHelper.LogAuditAsync(_context, "Appointment.CheckIn", "Appointment", appt.AppointmentId.ToString(), User, "Success", ct);
         return Ok(item);
     }
 
-    private Guid? ParseUserId() =>
-        Guid.TryParse(_currentUser.UserId, out var id) ? id : null;
+    private async Task<AppointmentResponse?> MapAppointmentByIdAsync(int id, CancellationToken ct)
+    {
+        return await (
+            from a in _context.Appointment
+            join p in _context.Patient on a.PatientId equals p.PatientId
+            join u in _context.User on a.DoctorUserId equals u.UserId
+            where a.AppointmentId == id
+            select new AppointmentResponse
+            {
+                Id = a.AppointmentId,
+                PublicId = a.PublicId,
+                PatientId = a.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                DoctorUserId = a.DoctorUserId,
+                DoctorName = u.DisplayName,
+                Department = a.Department,
+                ScheduledAtUtc = DateTime.SpecifyKind(a.ScheduledAtUtc, DateTimeKind.Utc),
+                Status = a.Status,
+                CancelReason = a.CancelReason,
+                CheckInCode = a.CheckInCode.Trim()
+            }).FirstOrDefaultAsync(ct);
+    }
 }

@@ -1,40 +1,29 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = AppPermissions.AuditRead)]
-public sealed class AuditController : ControllerBase
+[Authorize]
+public class AuditController : ControllerBase
 {
-    private readonly IAuditLogger _audit;
+    private readonly ApiContext _context;
 
-    public AuditController(IAuditLogger audit)
-    {
-        _audit = audit;
-    }
+    public AuditController(ApiContext context) => _context = context;
 
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<AuditLogResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> List([FromQuery] int take = 50, CancellationToken cancellationToken = default)
+    [Authorize(Policy = AppPermissions.AuditRead)]
+    public async Task<IActionResult> List([FromQuery] int take = 100, CancellationToken ct = default)
     {
-        var rows = await _audit.ListRecentAsync(take, cancellationToken);
-        var response = rows.Select(r => new AuditLogResponse
-        {
-            AuditLogId = r.AuditLogId,
-            Action = r.Action,
-            EntityType = r.EntityType,
-            EntityId = r.EntityId,
-            ActorUserId = r.ActorUserId,
-            Outcome = r.Outcome,
-            OccurredAtUtc = r.OccurredAtUtc,
-            CorrelationId = r.CorrelationId
-        }).ToArray();
-
-        return Ok(response);
+        var limit = Math.Clamp(take, 1, 500);
+        var logs = await _context.AuditLog
+            .OrderByDescending(a => a.OccurredAtUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+        return Ok(logs);
     }
 }
