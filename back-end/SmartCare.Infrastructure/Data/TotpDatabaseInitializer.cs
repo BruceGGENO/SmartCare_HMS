@@ -21,6 +21,11 @@ public static class TotpDatabaseInitializer
                     UpdatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_UserTotp_UpdatedAtUtc DEFAULT (SYSUTCDATETIME())
                 );
             END
+            IF COL_LENGTH(N'dbo.UserTotp', N'UpdatedAtUtc') IS NULL
+            BEGIN
+                ALTER TABLE dbo.UserTotp
+                    ADD UpdatedAtUtc DATETIME2(7) NOT NULL CONSTRAINT DF_UserTotp_UpdatedAtUtc DEFAULT (SYSUTCDATETIME());
+            END
             """, cancellationToken);
 
         await ExecuteAsync(connection, """

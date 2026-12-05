@@ -63,7 +63,8 @@ public sealed class PortalController : ControllerBase
 
         var history = await _appointments.ListHistoryAsync(patientId.Value, cancellationToken);
         var notes = await _appointments.ListReleasedNotesAsync(patientId.Value, cancellationToken);
-        return Ok(new PortalHistoryResponse { Appointments = history, Notes = notes });
+        var prescriptions = await _appointments.ListPrescriptionsAsync(patientId.Value, cancellationToken);
+        return Ok(new PortalHistoryResponse { Appointments = history, Notes = notes, Prescriptions = prescriptions });
     }
 
     [HttpGet("packages")]

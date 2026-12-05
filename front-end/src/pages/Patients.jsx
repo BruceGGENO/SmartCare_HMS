@@ -545,6 +545,7 @@ export default function Patients() {
                   <tbody>
                     {list.map((p) => {
                       const isExpanded = historyPatientId === p.patientId;
+                      const canAct = tab === 'queue' || calledPatientIds.has(p.patientId);
                       return (
                         <React.Fragment key={p.patientId}>
                           <tr className="border-t border-slate-100 hover:bg-slate-50/70">
@@ -561,7 +562,7 @@ export default function Patients() {
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                {canClinicalWrite && (
+                                {canAct && canClinicalWrite && (
                                   <>
                                     <button
                                       type="button"
@@ -581,7 +582,7 @@ export default function Patients() {
                                     </button>
                                   </>
                                 )}
-                                {canLabOrder && (
+                                {canAct && canLabOrder && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
@@ -591,7 +592,7 @@ export default function Patients() {
                                     <span>Send to Lab</span>
                                   </button>
                                 )}
-                                {canPharmPrescribe && (
+                                {canAct && canPharmPrescribe && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
@@ -601,7 +602,7 @@ export default function Patients() {
                                     <span>Send to Pharmacy</span>
                                   </button>
                                 )}
-                                {canBedsAssign && (
+                                {canAct && canBedsAssign && (
                                   <button
                                     type="button"
                                     className={subtleBtn}
