@@ -44,7 +44,7 @@ public class PublicServicesController : ControllerBase
             select new
             {
                 u.UserId,
-                u.DisplayName,
+                Name = u.DisplayName,
                 Department = d.Name,
                 p.Specialty,
                 p.StartHour,
@@ -201,7 +201,7 @@ public class PublicServicesController : ControllerBase
         _context.Appointment.Add(appt);
         await _context.SaveChangesAsync(ct);
 
-        return Ok(new { appointmentId = appt.AppointmentId, checkInCode = appt.CheckInCode });
+        return Ok(new { appointmentId = appt.AppointmentId, code = appt.CheckInCode, checkInCode = appt.CheckInCode });
     }
 
     [HttpPost("visit-code/{id:int}"), Authorize(Policy = AppPermissions.BedsAssign)]
@@ -242,7 +242,7 @@ public class PublicServicesController : ControllerBase
         _context.VisitorPass.Add(pass);
         await _context.SaveChangesAsync(ct);
 
-        return Ok(new { passCode = pass.PassCode, pass.VisitorName, pass.VisitAt });
+        return Ok(new { pass = pass.PassCode, passCode = pass.PassCode, pass.VisitorName, pass.VisitAt });
     }
 
     [HttpPost("verify-pass/{id:guid}"), Authorize(Policy = AppPermissions.BedsAssign)]
@@ -254,6 +254,6 @@ public class PublicServicesController : ControllerBase
 
         pass.Used = true;
         await _context.SaveChangesAsync(ct);
-        return Ok(new { pass.PassCode, pass.VisitorName, pass.AdmissionId, verified = true });
+        return Ok(new { pass.PassCode, pass.VisitorName, pass.AdmissionId, accepted = true });
     }
 }
