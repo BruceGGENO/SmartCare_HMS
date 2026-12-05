@@ -4,7 +4,7 @@ namespace SmartCare.Application.Interfaces.Services;
 
 public interface IPatientService
 {
-    Task<IReadOnlyList<PatientResponse>> SearchAsync(string? query, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatientResponse>> SearchAsync(string? query, string? department = null, CancellationToken cancellationToken = default);
 
     Task<PatientResponse?> GetByIdAsync(int patientId, CancellationToken cancellationToken = default);
 

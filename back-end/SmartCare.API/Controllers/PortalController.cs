@@ -31,7 +31,7 @@ public sealed class PortalController : ControllerBase
         if (patientId is null)
             return NotFound(new ApiMessageResponse { Message = "No patient record is linked to this account." });
 
-        return Ok(await _appointments.ListAsync(null, patientId, cancellationToken));
+        return Ok(await _appointments.ListAsync(null, patientId, null, cancellationToken));
     }
 
     [HttpGet("appointments/{id:int}")]

@@ -16,6 +16,7 @@ namespace SmartCare.API.Controllers;
 public sealed class PatientsController : ControllerBase
 {
     private readonly IPatientService _patients;
+    private readonly IUserDepartmentService _userDepartments;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditLogger _audit;
     private readonly IValidator<RegisterPatientRequest> _registerValidator;
@@ -24,6 +25,7 @@ public sealed class PatientsController : ControllerBase
 
     public PatientsController(
         IPatientService patients,
+        IUserDepartmentService userDepartments,
         ICurrentUser currentUser,
         IAuditLogger audit,
         IValidator<RegisterPatientRequest> registerValidator,
@@ -31,6 +33,7 @@ public sealed class PatientsController : ControllerBase
         IValidator<AddPatientDiagnosisRequest> diagnosisValidator)
     {
         _patients = patients;
+        _userDepartments = userDepartments;
         _currentUser = currentUser;
         _audit = audit;
         _registerValidator = registerValidator;
@@ -45,8 +48,11 @@ public sealed class PatientsController : ControllerBase
         [FromQuery] string? q,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
-        CancellationToken cancellationToken) =>
-        Ok((await _patients.SearchAsync(q, cancellationToken)).ApplyOptionalPagination(Response, page, pageSize));
+        CancellationToken cancellationToken)
+    {
+        var department = await _userDepartments.ResolveScopedDepartmentAsync(_currentUser, cancellationToken);
+        return Ok((await _patients.SearchAsync(q, department, cancellationToken)).ApplyOptionalPagination(Response, page, pageSize));
+    }
 
     [HttpGet("icd")]
     [Authorize(Policy = AppPermissions.PatientsIcdRead)]
