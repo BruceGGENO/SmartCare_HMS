@@ -197,8 +197,8 @@ export default function Home() {
     // (PaymentGatewayStub) — no real money is charged.
     window.alert(
       'Public online MoMo is a demo stub (no real charge).\n\n' +
-        'For the presentation: Staff Login as billing / admin → Billing & Invoices → create invoice → Record payment (MobileMoney).\n\n' +
-        'Or call reception: +250 788 725 001'
+      'For the presentation: Staff Login as billing / admin → Billing & Invoices → create invoice → Record payment (MobileMoney).\n\n' +
+      'Or call reception: +250 788 725 001'
     );
   };
 
@@ -314,7 +314,6 @@ export default function Home() {
             <button
               onClick={() => {
                 setBookingStep(1);
-                setConfirmedCode(null);
                 setActiveModal('book');
               }}
               className="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-bold rounded-xl text-xs sm:text-sm shadow-md shadow-brand-600/25 transition flex items-center gap-2 group"
@@ -347,7 +346,7 @@ export default function Home() {
               {/* Main Headline */}
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.12]">
                 Advanced Care. <br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-600 via-brand-700 to-teal-600">
+                <span className="text-transparent bg-clip-text bg-orange-400">
                   Stronger Together.
                 </span>
               </h1>
@@ -363,7 +362,6 @@ export default function Home() {
                 <button
                   onClick={() => {
                     setBookingStep(1);
-                    setConfirmedCode(null);
                     setActiveModal('book');
                   }}
                   className="px-7 py-3.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white font-bold rounded-2xl shadow-lg shadow-brand-600/30 transition flex items-center gap-2 text-sm sm:text-base group"
@@ -463,7 +461,6 @@ export default function Home() {
                 <button
                   onClick={() => {
                     setBookingStep(1);
-                    setConfirmedCode(null);
                     setActiveModal('book');
                   }}
                   className="w-full flex items-center justify-between p-3.5 rounded-2xl border border-slate-100 hover:border-brand-200 bg-slate-50/60 hover:bg-brand-50/40 transition group text-left"
