@@ -10,6 +10,9 @@ import { useAuth } from '../services/AuthContext';
 
 
 import { getAuthorizedSources } from '../services/dashboard.service';
+import { DASHBOARD_SOURCES } from '../config/dashboard.config';
+import { getSessionGeneration } from '../services/session';
+import { dashboardSessionKey } from '../services/dashboardSession';
 import api from '../services/api';
 import { mapOverviewSections } from '../services/dashboardOverview';
 import { getApiErrorMessage, isRequestCancelled } from '../utils/apiError';
@@ -21,19 +24,16 @@ export default function useDashboardData() {
     const [refreshVersion, setRefreshVersion] =
         useState(0);
 
-    const sources = useMemo(
-        () => getAuthorizedSources(user),
-        [user]
-    );
-
-    const sessionKey = useMemo(
-        () => ({
-            token,
-            userId: user?.userId,
-            sources,
-        }),
-        [token, user?.userId, sources]
-    );
+    const authenticated = Boolean(token && user);
+    const generation = getSessionGeneration();
+    const sourceKeys = JSON.stringify(authenticated
+        ? getAuthorizedSources(user).map(source => source.key)
+        : []);
+    const sources = useMemo(() => {
+        const keys = new Set(JSON.parse(sourceKeys));
+        return DASHBOARD_SOURCES.filter(source => keys.has(source.key));
+    }, [sourceKeys]);
+    const sessionKey = dashboardSessionKey(generation, authenticated, sources.map(source => source.key));
 
     const refresh = useCallback(() => {
         setRefreshVersion(previous => previous + 1);
@@ -75,12 +75,12 @@ export default function useDashboardData() {
                     error: getApiErrorMessage(error, 'Unable to load this section.'),
                 }]));
             }
-            if (!active) return;
+            if (!active || generation !== getSessionGeneration()) return;
             setResults(previous => previous.sessionKey === sessionKey && previous.refreshVersion === refreshVersion
                 ? { ...previous, sections } : previous);
         }
 
-        if (token && user && sources.length) void loadOverview();
+        if (authenticated && sources.length) void loadOverview();
 
         return () => {
             active = false;
@@ -90,8 +90,8 @@ export default function useDashboardData() {
         sources,
         sessionKey,
         refreshVersion,
-        token,
-        user,
+        authenticated,
+        generation,
     ]);
 
     const currentResults =
