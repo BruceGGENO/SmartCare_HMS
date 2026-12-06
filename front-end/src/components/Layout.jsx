@@ -127,6 +127,7 @@ export default function Layout() {
         { name: 'Departments', path: '/admin/departments', icon: Shield, color: 'text-brand-600 bg-brand-50' },
         { name: 'User Management', path: '/admin/users', icon: Shield, color: 'text-brand-600 bg-brand-50' },
         { name: 'Role & Permission Management', path: '/admin/roles', icon: Shield, color: 'text-brand-600 bg-brand-50' },
+        { name: 'Public Services', path: '/admin/public-services', icon: Shield, color: 'text-brand-600 bg-brand-50' },
       ],
     },
     {
@@ -151,7 +152,7 @@ export default function Layout() {
       items: [
         { name: 'Occupancy Forecast', path: '/occupancy', icon: TrendingUp, color: 'text-violet-600 bg-violet-50' },
         { name: 'Patient Micro-Portal', path: '/portal', icon: Smartphone, color: 'text-brand-600 bg-brand-50' },
-        { name: 'Document Vault', path: '/documents', icon: FileText, color: 'text-slate-600 bg-slate-100' },
+        { name: 'Activity & Reports', path: '/documents', icon: FileText, color: 'text-slate-600 bg-slate-100' },
         { name: 'Security Audit Trail', path: '/audit', icon: Shield, color: 'text-orange-600 bg-orange-50' },
       ]
     }
