@@ -31,6 +31,7 @@ public class PublicServicesController : ControllerBase
     public record Booking(Guid DoctorId, DateTimeOffset At);
     public record Visit(
         [StringLength(48)] string? Code,
+        [StringLength(200)] string? PatientName,
         [StringLength(30)] string? PatientPhone,
         [Required, StringLength(200)] string VisitorName,
         DateTimeOffset At);
@@ -232,11 +233,14 @@ public class PublicServicesController : ControllerBase
         int admissionId;
         string? wardName = null;
 
-        if (!string.IsNullOrWhiteSpace(x.PatientPhone))
+        if (!string.IsNullOrWhiteSpace(x.PatientPhone) || !string.IsNullOrWhiteSpace(x.PatientName))
         {
-            var normalized = x.PatientPhone.Trim().Replace(" ", "").Replace("-", "");
-            if (normalized.Length < 8)
-                return BadRequest(new { message = "Enter a valid patient phone number." });
+            var normalizedPhone = string.IsNullOrWhiteSpace(x.PatientPhone)
+                ? null
+                : x.PatientPhone.Trim().Replace(" ", "").Replace("-", "");
+            var normalizedName = string.IsNullOrWhiteSpace(x.PatientName)
+                ? null
+                : x.PatientName.Trim().ToLower();
 
             var activeAdmission = await (
                 from a in _context.Admission
@@ -244,12 +248,13 @@ public class PublicServicesController : ControllerBase
                 join b in _context.Bed on a.BedId equals b.BedId
                 join w in _context.Ward on b.WardId equals w.WardId
                 where a.Status == "Admitted"
-                   && (p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalized
+                   && (normalizedPhone == null || (p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalizedPhone)
+                   && (normalizedName == null || p.FullName.ToLower() == normalizedName)
                 select new { a.AdmissionId, WardName = w.Name }
             ).FirstOrDefaultAsync(ct);
 
             if (activeAdmission == null)
-                return BadRequest(new { message = "No active inpatient admission found for that phone number." });
+                return BadRequest(new { message = "No admitted patient found matching those details." });
 
             admissionId = activeAdmission.AdmissionId;
             wardName = activeAdmission.WardName;
