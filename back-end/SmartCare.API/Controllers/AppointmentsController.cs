@@ -40,7 +40,7 @@ public class AppointmentsController : ControllerBase
             join u in _context.User on a.DoctorUserId equals u.UserId
             where (doctorId == null || a.DoctorUserId == doctorId.Value)
                && (department == null || a.Department == department)
-            orderby a.ScheduledAtUtc descending
+            orderby a.ScheduledAtUtc descending, a.AppointmentId descending
             select new AppointmentResponse
             {
                 Id = a.AppointmentId,
@@ -57,8 +57,7 @@ public class AppointmentsController : ControllerBase
                 CheckInCode = a.CheckInCode.Trim()
             };
 
-        var list = await query.ToListAsync(ct);
-        return Ok(ControllerHelper.ApplyPagination(list, Response, page, pageSize));
+        return Ok(await ControllerHelper.QueryPageAsync(query, Response, page, pageSize, ct));
     }
 
     [HttpGet("{id:int}")]
