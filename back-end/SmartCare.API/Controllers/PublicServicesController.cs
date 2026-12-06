@@ -242,7 +242,7 @@ public class PublicServicesController : ControllerBase
                 ? null
                 : x.PatientName.Trim().ToLower();
 
-            var activeAdmission = await (
+            var matches = await (
                 from a in _context.Admission
                 join p in _context.Patient on a.PatientId equals p.PatientId
                 join b in _context.Bed on a.BedId equals b.BedId
@@ -251,10 +251,15 @@ public class PublicServicesController : ControllerBase
                    && (normalizedPhone == null || (p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalizedPhone)
                    && (normalizedName == null || p.FullName.ToLower() == normalizedName)
                 select new { a.AdmissionId, WardName = w.Name }
-            ).FirstOrDefaultAsync(ct);
+            ).Take(2).ToListAsync(ct);
 
-            if (activeAdmission == null)
+            if (matches.Count == 0)
                 return BadRequest(new { message = "No admitted patient found matching those details." });
+
+            if (matches.Count > 1)
+                return Conflict(new { message = "Multiple admitted patients share that name. Please also enter the patient's phone number." });
+
+            var activeAdmission = matches[0];
 
             admissionId = activeAdmission.AdmissionId;
             wardName = activeAdmission.WardName;
