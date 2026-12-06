@@ -9,39 +9,10 @@ import {
 import { useAuth } from '../services/AuthContext';
 
 
-import {
-    getAuthorizedSources,
-    fetchDashboardSource,
-    summarizePatients,
-    summarizeAppointments,
-    summarizeRevenue,
-    summarizeAudit,
-    summarizeBeds,
-    summarizeLab,
-    summarizePharmacy,
-    summarizeWaiting,
-    summarizeForecast,
-} from '../services/dashboard.service';
-
-
-import {
-    getApiErrorMessage,
-    isRequestCancelled,
-} from '../utils/apiError';
-
-
-const TRANSFORMERS = {
-    patients: summarizePatients,
-    appointments: summarizeAppointments,
-    beds: summarizeBeds,
-    revenue: summarizeRevenue,
-    lab: summarizeLab,
-    pharmacy: summarizePharmacy,
-    waiting: summarizeWaiting,
-    forecast: summarizeForecast,
-    audit: summarizeAudit,
-};
-
+import { getAuthorizedSources } from '../services/dashboard.service';
+import api from '../services/api';
+import { mapOverviewSections } from '../services/dashboardOverview';
+import { getApiErrorMessage, isRequestCancelled } from '../utils/apiError';
 
 export default function useDashboardData() {
     const { user, token } = useAuth();
@@ -89,88 +60,27 @@ export default function useDashboardData() {
             sections: initialResults,
         });
 
-        async function loadSource(source) {
+        async function loadOverview() {
+            let sections;
             try {
-                const response =
-                    await fetchDashboardSource(
-                        source,
-                        controller.signal
-                    );
-
-                const transform =
-                    TRANSFORMERS[source.key];
-
-                const data = transform
-                    ? transform(response)
-                    : response;
-
-                if (!active) return;
-
-                setResults(previous => {
-                    if (
-                        previous.sessionKey !== sessionKey ||
-                        previous.refreshVersion !==
-                        refreshVersion
-                    ) {
-                        return previous;
-                    }
-
-                    return {
-                        ...previous,
-                        sections: {
-                            ...previous.sections,
-                            [source.key]: {
-                                status: 'success',
-                                data,
-                                error: null,
-                                updatedAt:
-                                    new Date().toISOString(),
-                            },
-                        },
-                    };
+                const { data } = await api.get('/dashboard/overview', {
+                    signal: controller.signal,
+                    skipCache: true,
                 });
+                sections = mapOverviewSections(data, sources);
             } catch (error) {
-                if (
-                    !active ||
-                    controller.signal.aborted ||
-                    isRequestCancelled(error)
-                ) {
-                    return;
-                }
-
-                setResults(previous => {
-                    if (
-                        previous.sessionKey !== sessionKey ||
-                        previous.refreshVersion !==
-                        refreshVersion
-                    ) {
-                        return previous;
-                    }
-
-                    return {
-                        ...previous,
-                        sections: {
-                            ...previous.sections,
-                            [source.key]: {
-                                status: 'error',
-                                data: null,
-                                error: getApiErrorMessage(
-                                    error,
-                                    'Unable to load this section.'
-                                ),
-                                updatedAt: null,
-                            },
-                        },
-                    };
-                });
+                if (!active || controller.signal.aborted || isRequestCancelled(error)) return;
+                sections = Object.fromEntries(sources.map(({ key }) => [key, {
+                    status: 'error', data: null, updatedAt: null,
+                    error: getApiErrorMessage(error, 'Unable to load this section.'),
+                }]));
             }
+            if (!active) return;
+            setResults(previous => previous.sessionKey === sessionKey && previous.refreshVersion === refreshVersion
+                ? { ...previous, sections } : previous);
         }
 
-        if (token && user) {
-            sources.forEach(source => {
-                void loadSource(source);
-            });
-        }
+        if (token && user && sources.length) void loadOverview();
 
         return () => {
             active = false;
