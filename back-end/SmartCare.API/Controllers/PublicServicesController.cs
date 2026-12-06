@@ -33,6 +33,7 @@ public class PublicServicesController : ControllerBase
         [StringLength(48)] string? Code,
         [StringLength(200)] string? PatientName,
         [StringLength(30)] string? PatientPhone,
+        DateOnly? PatientDob,
         [Required, StringLength(200)] string VisitorName,
         DateTimeOffset At);
 
@@ -250,6 +251,7 @@ public class PublicServicesController : ControllerBase
                 where a.Status == "Admitted"
                    && (normalizedPhone == null || (p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalizedPhone)
                    && (normalizedName == null || p.FullName.ToLower() == normalizedName)
+                   && (x.PatientDob == null || p.DateOfBirth == x.PatientDob)
                 select new { a.AdmissionId, WardName = w.Name }
             ).Take(2).ToListAsync(ct);
 
@@ -257,7 +259,7 @@ public class PublicServicesController : ControllerBase
                 return BadRequest(new { message = "No admitted patient found matching those details." });
 
             if (matches.Count > 1)
-                return Conflict(new { message = "Multiple admitted patients share that name. Please also enter the patient's phone number." });
+                return Conflict(new { message = "Multiple admitted patients share that name. Please also enter the patient's phone number or date of birth." });
 
             var activeAdmission = matches[0];
 
