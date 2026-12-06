@@ -36,6 +36,10 @@ export default function Patients() {
 
   const [tab, setTab] = useState('queue'); // 'queue' | 'lab' | 'registry' | 'icd'
   const [patients, setPatients] = useState([]);
+  const [registry, setRegistry] = useState([]);
+  const [registryPage, setRegistryPage] = useState(1);
+  const [registryTotal, setRegistryTotal] = useState(0);
+  const registrySize = 25;
   const [waitingQueue, setWaitingQueue] = useState([]);
   const [labOrders, setLabOrders] = useState([]);
   const [prescriptions, setPrescriptions] = useState([]);
@@ -88,7 +92,7 @@ export default function Patients() {
     try {
       const [pRes, lRes, rxRes, icdRes, wRes] = await Promise.all([
         api.get('/patients', {
-          params: query.trim() ? { q: query.trim() } : undefined,
+          params: { q: query.trim() || undefined, activeConsultation: true },
           skipCache: forceRefresh,
         }),
         canLabRead
@@ -117,6 +121,17 @@ export default function Patients() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function loadRegistry(page = 1) {
+    setLoading(true); setError('');
+    try {
+      const result = await api.get('/patients', { params: { q: query.trim() || undefined, page, pageSize: registrySize } });
+      setRegistry(result.data || []);
+      setRegistryPage(page);
+      setRegistryTotal(Number(result.headers['x-total-count'] ?? result.data?.length ?? 0));
+    } catch (e) { setError(getApiErrorMessage(e, 'Unable to load patient registry.')); }
+    finally { setLoading(false); }
   }
 
   useEffect(() => {
@@ -251,7 +266,7 @@ export default function Patients() {
       if (historyPatientId === patient?.patientId) {
         loadHistory(patient.patientId);
       }
-      await loadAll();
+      if (tab === 'registry') await loadRegistry(registryPage); else await loadAll();
     } catch (err) {
       const msg = getApiErrorMessage(err, 'Operation failed.');
       setModalError(msg);
@@ -324,7 +339,7 @@ export default function Patients() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => loadAll(true)}
+              onClick={() => tab === 'registry' ? loadRegistry(registryPage) : loadAll(true)}
               disabled={loading || busy}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 transition disabled:opacity-50"
             >
@@ -346,13 +361,14 @@ export default function Patients() {
         {[
           { id: 'queue', label: `Active Consultation (${activeQueue.length})` },
           ...(canLabRead ? [{ id: 'lab', label: `In Lab / Results (${inLabOrders.length})` }] : []),
-          { id: 'registry', label: `All Patients (${patients.length})` },
+          { id: 'registry', label: 'All Patients' },
           ...(canIcd ? [{ id: 'icd', label: 'ICD-10 Lookup' }] : []),
         ].map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            disabled={loading || busy}
+            onClick={() => { setTab(t.id); if (t.id === 'registry') loadRegistry(1); else if (tab === 'registry') loadAll(); }}
             className={`px-4 py-2.5 rounded-xl text-sm font-semibold transition border ${
               tab === t.id
                 ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
@@ -364,6 +380,11 @@ export default function Patients() {
         ))}
       </div>
 
+      {tab === 'registry' && <div className="flex items-center justify-between gap-3">
+        <button disabled={loading || registryPage <= 1} onClick={() => loadRegistry(registryPage - 1)} className={subtleBtn}>Previous</button>
+        <span>Page {registryPage} of {Math.max(1, Math.ceil(registryTotal / registrySize))} · {registryTotal} records</span>
+        <button disabled={loading || registryPage * registrySize >= registryTotal} onClick={() => loadRegistry(registryPage + 1)} className={subtleBtn}>Next</button>
+      </div>}
       {/* Main Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-soft space-y-4">
         {tab !== 'icd' && (
@@ -371,7 +392,7 @@ export default function Patients() {
             className="flex flex-col sm:flex-row gap-2 sm:max-w-md"
             onSubmit={(e) => {
               e.preventDefault();
-              loadAll();
+              if (tab === 'registry') loadRegistry(1); else loadAll();
             }}
           >
             <div className="relative flex-1">
@@ -519,7 +540,7 @@ export default function Patients() {
         ) : (
           /* TAB 1 (ACTIVE QUEUE) & TAB 3 (ALL PATIENTS REGISTRY) */
           (() => {
-            const list = tab === 'queue' ? activeQueue : patients;
+            const list = tab === 'queue' ? activeQueue : registry;
             if (!list.length) {
               return (
                 <p className="py-8 text-sm text-slate-500">

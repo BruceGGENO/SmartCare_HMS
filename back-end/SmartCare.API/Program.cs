@@ -14,7 +14,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
 
 // 1. Register Entity Framework Core DbContext (similar to InternshipAPI)
-builder.Services.AddDbContext<ApiContext>(options =>
+builder.Services.AddDbContextPool<ApiContext>(options =>
     options.UseSqlServer(connectionString));
 
 // 2. Register Data Protection (used for TOTP secret encryption) and Controllers
@@ -62,6 +62,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("SmartCareCors", policy =>
         policy.WithOrigins(allowedOrigins)
+              .WithExposedHeaders("X-Total-Count")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -71,6 +72,11 @@ builder.Services.AddCors(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    var limit = builder.Configuration.GetValue<int>("Performance:MaxConcurrentRequests", 128);
+    if (limit < 1 || limit > 2048) throw new InvalidOperationException("Invalid concurrency limit.");
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
+        RateLimitPartition.GetConcurrencyLimiter("api", _ => new ConcurrencyLimiterOptions
+        { PermitLimit = limit, QueueLimit = 0 }));
     options.AddPolicy("public-services", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
@@ -80,6 +86,15 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+if (Environment.GetEnvironmentVariable("SMARTCARE_SEED_DEMO_USERS") == "1")
+{
+    if (!app.Environment.IsDevelopment())
+        throw new InvalidOperationException("Demo provisioning is restricted to Development.");
+    using var scope = app.Services.CreateScope();
+    await DemoAccounts.SeedAsync(scope.ServiceProvider.GetRequiredService<ApiContext>());
+    return;
+}
 
 if (app.Environment.IsDevelopment())
 {

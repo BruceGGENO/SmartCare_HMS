@@ -20,7 +20,7 @@ public class PatientsController : ControllerBase
 
     [HttpGet]
     [Authorize(Policy = AppPermissions.PatientsRead)]
-    public async Task<IActionResult> Search([FromQuery] string? q, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+    public async Task<IActionResult> Search([FromQuery] string? q, [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] bool activeConsultation, CancellationToken ct)
     {
         var department = await ControllerHelper.ResolveScopedDepartmentAsync(_context, User, ct);
         var query = _context.Patient.AsNoTracking();
@@ -43,6 +43,9 @@ public class PatientsController : ControllerBase
                 activeStatuses.Contains(a.Status)));
         }
 
+        if (activeConsultation)
+            query = query.Where(p => _context.Appointment.Any(a => a.PatientId == p.PatientId && a.Status == "Called" && (department == null || a.Department == department)));
+
         var projected = query
             .OrderBy(p => p.FullName)
             .ThenBy(p => p.PatientId)
@@ -58,7 +61,7 @@ public class PatientsController : ControllerBase
                 CreatedAtUtc = p.CreatedAtUtc
             });
 
-        return Ok(await ControllerHelper.QueryPageAsync(projected, Response, page, pageSize, ct, unpagedLimit: 100));
+        return Ok(await ControllerHelper.QueryPageAsync(projected, Response, page, pageSize, ct, unpagedLimit: activeConsultation ? null : 100));
     }
 
     [HttpGet("icd")]
