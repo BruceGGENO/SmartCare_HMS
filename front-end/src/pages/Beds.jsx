@@ -73,6 +73,23 @@ const sections = [
       ),
     ],
   },
+  {
+    key: 'visitorPasses',
+    title: 'Visitor Passes',
+    permission: 'beds.read',
+    path: '/public-services/passes',
+    id: 'passCode',
+    columns: ['passCode', 'visitorName', 'patientName', 'wardName', 'bedCode', 'visitAtUtc', 'used'],
+    actions: [
+      a(
+        'Verify & Admit Visitor',
+        'beds.assign',
+        (r) => `/public-services/verify-pass/${r.passCode}`,
+        [],
+        (r) => !r.used
+      ),
+    ],
+  },
 ];
 
 export default function Beds() {

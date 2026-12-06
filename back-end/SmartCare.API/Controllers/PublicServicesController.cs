@@ -306,6 +306,31 @@ public class PublicServicesController : ControllerBase
         return Ok(new { pass = pass.PassCode, passCode = pass.PassCode, pass.VisitorName, pass.VisitAt, wardName });
     }
 
+    [HttpGet("passes"), Authorize(Policy = AppPermissions.BedsRead)]
+    public async Task<IActionResult> Passes(CancellationToken ct)
+    {
+        var list = await (
+            from v in _context.VisitorPass
+            join a in _context.Admission on v.AdmissionId equals a.AdmissionId
+            join p in _context.Patient on a.PatientId equals p.PatientId
+            join b in _context.Bed on a.BedId equals b.BedId
+            join w in _context.Ward on b.WardId equals w.WardId
+            where a.Status == "Admitted"
+            orderby v.Used ascending, v.VisitAt descending
+            select new
+            {
+                v.PassCode,
+                v.VisitorName,
+                PatientName = p.FullName,
+                WardName = w.Name,
+                BedCode = b.Code,
+                VisitAtUtc = DateTime.SpecifyKind(v.VisitAt, DateTimeKind.Utc),
+                v.Used
+            }).ToListAsync(ct);
+
+        return Ok(list);
+    }
+
     [HttpPost("verify-pass/{id:guid}"), Authorize(Policy = AppPermissions.BedsAssign)]
     public async Task<IActionResult> Verify(Guid id, CancellationToken ct)
     {
