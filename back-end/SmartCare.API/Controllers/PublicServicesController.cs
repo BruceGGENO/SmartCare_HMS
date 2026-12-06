@@ -29,7 +29,11 @@ public class PublicServicesController : ControllerBase
         [StringLength(20)] string? Sex,
         [StringLength(48)] string? ActivationCode);
     public record Booking(Guid DoctorId, DateTimeOffset At);
-    public record Visit([Required, StringLength(48, MinimumLength = 48)] string Code, [Required, StringLength(200)] string VisitorName, DateTimeOffset At);
+    public record Visit(
+        [StringLength(48)] string? Code,
+        [StringLength(30)] string? PatientPhone,
+        [Required, StringLength(200)] string VisitorName,
+        DateTimeOffset At);
 
     [HttpGet("doctors"), AllowAnonymous]
     public async Task<IActionResult> Doctors(CancellationToken ct)
@@ -225,24 +229,71 @@ public class PublicServicesController : ControllerBase
     [HttpPost("visit"), AllowAnonymous]
     public async Task<IActionResult> VisitBook(Visit x, CancellationToken ct)
     {
-        var hash = SecurityHelper.Sha256Hex(x.Code.Trim());
-        var auth = await _context.VisitAuthorization.FirstOrDefaultAsync(v => v.CodeHash == hash && !v.Used && v.Expires > DateTime.UtcNow, ct);
-        if (auth == null)
-            return BadRequest(new { message = "Invalid or expired visitor code." });
+        int admissionId;
+        string? wardName = null;
 
-        auth.Used = true;
+        if (!string.IsNullOrWhiteSpace(x.PatientPhone))
+        {
+            var normalized = x.PatientPhone.Trim().Replace(" ", "").Replace("-", "");
+            if (normalized.Length < 8)
+                return BadRequest(new { message = "Enter a valid patient phone number." });
+
+            var activeAdmission = await (
+                from a in _context.Admission
+                join p in _context.Patient on a.PatientId equals p.PatientId
+                join b in _context.Bed on a.BedId equals b.BedId
+                join w in _context.Ward on b.WardId equals w.WardId
+                where a.Status == "Admitted"
+                   && (p.Phone ?? "").Replace(" ", "").Replace("-", "") == normalized
+                select new { a.AdmissionId, WardName = w.Name }
+            ).FirstOrDefaultAsync(ct);
+
+            if (activeAdmission == null)
+                return BadRequest(new { message = "No active inpatient admission found for that phone number." });
+
+            admissionId = activeAdmission.AdmissionId;
+            wardName = activeAdmission.WardName;
+        }
+        else if (!string.IsNullOrWhiteSpace(x.Code))
+        {
+            var hash = SecurityHelper.Sha256Hex(x.Code.Trim());
+            var auth = await _context.VisitAuthorization.FirstOrDefaultAsync(v => v.CodeHash == hash && !v.Used && v.Expires > DateTime.UtcNow, ct);
+            if (auth == null)
+                return BadRequest(new { message = "Invalid or expired visitor code." });
+
+            auth.Used = true;
+            admissionId = auth.AdmissionId;
+        }
+        else
+        {
+            return BadRequest(new { message = "Patient phone number or visit code is required." });
+        }
+
+        var visitUtc = x.At.UtcDateTime;
+        if (visitUtc.Date < DateTime.UtcNow.Date)
+            return BadRequest(new { message = "Visit date cannot be in the past." });
+
+        // Ward policy: maximum 2 active visitor passes per patient per day
+        var dayCount = await _context.VisitorPass.CountAsync(v =>
+            v.AdmissionId == admissionId &&
+            v.VisitAt.Date == visitUtc.Date &&
+            !v.Used, ct);
+        if (dayCount >= 2)
+            return Conflict(new { message = "This patient already has the maximum of 2 visitors scheduled for that day." });
+
         var pass = new VisitorPass
         {
             PassCode = Guid.NewGuid(),
-            AdmissionId = auth.AdmissionId,
+            AdmissionId = admissionId,
             VisitorName = x.VisitorName.Trim(),
-            VisitAt = x.At.UtcDateTime,
+            VisitAt = visitUtc,
             Used = false
         };
         _context.VisitorPass.Add(pass);
         await _context.SaveChangesAsync(ct);
 
-        return Ok(new { pass = pass.PassCode, passCode = pass.PassCode, pass.VisitorName, pass.VisitAt });
+        // Return only the pass reference and ward name — never expose patient name, MRN, or clinical details
+        return Ok(new { pass = pass.PassCode, passCode = pass.PassCode, pass.VisitorName, pass.VisitAt, wardName });
     }
 
     [HttpPost("verify-pass/{id:guid}"), Authorize(Policy = AppPermissions.BedsAssign)]
@@ -250,7 +301,7 @@ public class PublicServicesController : ControllerBase
     {
         var pass = await _context.VisitorPass.FindAsync([id], ct);
         if (pass == null || pass.Used)
-            return NotFound(new { message = "Invalid or already used visitor pass." });
+            return Ok(new { accepted = false, message = "Invalid or already used visitor pass." });
 
         pass.Used = true;
         await _context.SaveChangesAsync(ct);
