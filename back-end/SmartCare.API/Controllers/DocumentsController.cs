@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +21,76 @@ public class DocumentsController : ControllerBase
         _context = context;
         _env = env;
         _config = config;
+    }
+
+    [HttpGet("report")]
+    [Authorize(Policy = AppPermissions.DocumentsRead)]
+    public async Task<IActionResult> Report([FromQuery] string? scope, [FromQuery] string? q, CancellationToken ct)
+    {
+        var userId = ControllerHelper.GetUserId(User);
+        var userIdStr = userId?.ToString();
+        var isAdmin = User.IsInRole("Super Admin") || User.IsInRole("Hospital Admin");
+        var showAll = isAdmin && !string.Equals(scope, "mine", StringComparison.OrdinalIgnoreCase);
+
+        var summary = new
+        {
+            totalPatients = await _context.Patient.CountAsync(ct),
+            appointmentsBooked = await _context.Appointment.CountAsync(a => a.Status == "Booked", ct),
+            appointmentsWaiting = await _context.Appointment.CountAsync(a => a.Status == "CheckedIn" || a.Status == "InQueue", ct),
+            appointmentsCalled = await _context.Appointment.CountAsync(a => a.Status == "Called", ct),
+            appointmentsCompleted = await _context.Appointment.CountAsync(a => a.Status == "Completed", ct),
+            appointmentsCancelled = await _context.Appointment.CountAsync(a => a.Status == "Cancelled", ct),
+            labOrdersPending = await _context.LabOrder.CountAsync(l => l.Status == "Ordered", ct),
+            labOrdersCompleted = await _context.LabOrder.CountAsync(l => l.Status == "Completed", ct),
+            prescriptionsActive = await _context.Prescription.CountAsync(p => p.Status == "Active", ct),
+            prescriptionsDispensed = await _context.Prescription.CountAsync(p => p.Status == "Dispensed", ct),
+            admissionsActive = await _context.Admission.CountAsync(a => a.Status == "Admitted", ct),
+            dischargesCompleted = await _context.DischargeCase.CountAsync(d => d.Status == "Completed", ct),
+        };
+
+        var userNames = await _context.User
+            .ToDictionaryAsync(u => u.UserId.ToString(), u => u.DisplayName, StringComparer.OrdinalIgnoreCase, ct);
+
+        var logsQuery = _context.AuditLog.AsQueryable();
+        if (!showAll && userIdStr != null)
+            logsQuery = logsQuery.Where(a => a.ActorUserId == userIdStr);
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            logsQuery = logsQuery.Where(a =>
+                a.Action.Contains(term) ||
+                a.EntityType.Contains(term) ||
+                (a.EntityId != null && a.EntityId.Contains(term)) ||
+                a.Outcome.Contains(term));
+        }
+
+        var rawLogs = await logsQuery
+            .OrderByDescending(a => a.OccurredAtUtc)
+            .Take(100)
+            .ToListAsync(ct);
+
+        var activities = rawLogs.Select(a => new
+        {
+            a.AuditLogId,
+            a.Action,
+            a.EntityType,
+            a.EntityId,
+            a.ActorUserId,
+            ActorName = a.ActorUserId != null && userNames.TryGetValue(a.ActorUserId, out var name)
+                ? name
+                : (a.ActorUserId ?? "System"),
+            a.Outcome,
+            a.OccurredAtUtc
+        });
+
+        return Ok(new
+        {
+            scope = showAll ? "all" : "mine",
+            isAdmin,
+            summary,
+            activities
+        });
     }
 
     [HttpPost]
