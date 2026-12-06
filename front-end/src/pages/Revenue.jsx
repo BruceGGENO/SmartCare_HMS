@@ -24,13 +24,13 @@ export default function Revenue() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const sRes = await api.get('/revenue/summary');
+      const [sRes, pRes, uRes] = await Promise.all([
+        api.get('/revenue/summary'),
+        api.get('/revenue/packages'),
+        api.get('/revenue/usages'),
+      ]);
       setSummary(sRes.data);
-
-      const pRes = await api.get('/revenue/packages');
       setPackages(pRes.data || []);
-
-      const uRes = await api.get('/revenue/usages');
       setUsages(uRes.data || []);
     } catch (err) {
       console.error(err);

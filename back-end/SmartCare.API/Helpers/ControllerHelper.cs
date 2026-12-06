@@ -65,6 +65,22 @@ public static class ControllerHelper
         return isNurse ? "__NONE__" : null;
     }
 
+    public static async Task<List<T>> QueryPageAsync<T>(
+        IQueryable<T> query, HttpResponse response, int? page, int? pageSize,
+        CancellationToken ct, int? unpagedLimit = null)
+    {
+        if (page is null && pageSize is null)
+            return await (unpagedLimit.HasValue ? query.Take(unpagedLimit.Value) : query).ToListAsync(ct);
+
+        var p = Math.Max(1, page ?? 1);
+        var size = Math.Clamp(pageSize ?? 25, 1, 200);
+        var count = await query.CountAsync(ct);
+        response.Headers["X-Total-Count"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var offset = ((long)p - 1) * size;
+        if (offset >= count) return new List<T>();
+        return await query.Skip((int)offset).Take(size).ToListAsync(ct);
+    }
+
     public static IReadOnlyList<T> ApplyPagination<T>(
         IReadOnlyList<T> items,
         HttpResponse response,

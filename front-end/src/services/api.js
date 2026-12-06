@@ -5,6 +5,7 @@ import { isTokenExpired } from '../utils/token';
 
 import {
   getStoredToken,
+  getSessionGeneration,
   saveSession,
   getEffectiveUser,
   clearSession,
@@ -12,10 +13,13 @@ import {
 
 import {
   buildCacheKey,
+  getCacheRevision,
   getCachedResponse,
   setCachedResponse,
   invalidateCacheByPrefix,
 } from './apiCache';
+
+import { createSharedGet } from './sharedGet';
 
 export const SESSION_EXPIRED_EVENT =
   'smartcare:session-expired';
@@ -61,6 +65,7 @@ export async function refreshAccessToken() {
     return refreshPromise;
   }
 
+  const generation = getSessionGeneration();
   refreshPromise = axios
     .post(
       `${API_CONFIG.baseURL}/auth/refresh`,
@@ -72,6 +77,7 @@ export async function refreshAccessToken() {
       }
     )
     .then(response => {
+      if (generation !== getSessionGeneration()) return null;
       const accessToken = response.data?.accessToken;
       const effectiveUser = getEffectiveUser(
         accessToken,
@@ -136,6 +142,7 @@ api.interceptors.request.use(async config => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
     config.smartcareSessionToken = token;
+    config.smartcareSessionGeneration = getSessionGeneration();
   }
 
   return config;
@@ -159,13 +166,17 @@ api.interceptors.response.use(
       status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
-      endpoint !== '/auth/login' &&
-      endpoint !== '/auth/refresh'
+      !PUBLIC_AUTH_ENDPOINTS.has(endpoint) &&
+      endpoint !== '/auth/logout' &&
+      originalRequest.smartcareSessionToken &&
+      originalRequest.smartcareSessionGeneration === getSessionGeneration()
     ) {
       originalRequest._retry = true;
-      const refreshed = await refreshAccessToken();
+      const current = getStoredToken();
+      const refreshed = current && current !== originalRequest.smartcareSessionToken && !isTokenExpired(current)
+        ? current : await refreshAccessToken();
 
-      if (refreshed) {
+      if (refreshed && originalRequest.smartcareSessionGeneration === getSessionGeneration()) {
         originalRequest.headers.Authorization = `Bearer ${refreshed}`;
         originalRequest.smartcareSessionToken = refreshed;
         return api(originalRequest);
@@ -180,50 +191,14 @@ api.interceptors.response.use(
   }
 );
 
-const inFlightGets = new Map();
-const rawGet = api.get.bind(api);
-
-api.get = (url, config = {}) => {
-  const skipCache =
-    Boolean(config.skipCache) ||
-    Boolean(config.responseType && config.responseType !== 'json') ||
-    (url || '').split('?')[0] === '/auth/me';
-
-  if (skipCache) {
-    return rawGet(url, config);
-  }
-
-  const key = buildCacheKey(url, config.params);
-  const cached = getCachedResponse(key);
-  if (cached !== null) {
-    return Promise.resolve({
-      data: cached,
-      status: 200,
-      statusText: 'OK',
-      headers: {},
-      config: { ...config, url },
-      fromCache: true,
-    });
-  }
-
-  if (inFlightGets.has(key)) {
-    return inFlightGets.get(key);
-  }
-
-  const { signal: _ignoredSignal, ...sharedConfig } = config;
-  const pending = rawGet(url, sharedConfig)
-    .then(response => {
-      if (response.status >= 200 && response.status < 300) {
-        setCachedResponse(key, url, response.data);
-      }
-      return response;
-    })
-    .finally(() => {
-      inFlightGets.delete(key);
-    });
-
-  inFlightGets.set(key, pending);
-  return pending;
-};
+api.get = createSharedGet({
+  request: api.get.bind(api),
+  uri: (url, config) => buildCacheKey(api.getUri({ url, ...config })),
+  scope: getSessionGeneration,
+  revision: getCacheRevision,
+  read: getCachedResponse,
+  write: setCachedResponse,
+  cancelled: () => new axios.CanceledError('Request cancelled or session changed.'),
+});
 
 export default api;

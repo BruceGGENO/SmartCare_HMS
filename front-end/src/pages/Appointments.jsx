@@ -14,6 +14,9 @@ import { formatDateTime, formatTime, groupByDate } from '../utils/formatters';
 
 export default function Appointments() {
   const [appointments, setAppointments] = useState([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const pageSize = 25;
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [patients, setPatients] = useState([]);
@@ -42,24 +45,16 @@ export default function Appointments() {
 
   const toast = useToast();
 
-  const loadData = async () => {
+  const loadData = async (targetPage = page) => {
+    if (typeof targetPage !== 'number') targetPage = page;
     setLoading(true);
     setLoadError('');
     try {
-      const res = await api.get('/appointments');
+      const res = await api.get('/appointments', { params: { page: targetPage, pageSize } });
+      setPage(targetPage);
+      setTotal(Number(res.headers['x-total-count'] ?? res.data?.length ?? 0));
       setAppointments(res.data || []);
 
-      if (hasPermission('appointments.patients.read')) {
-        const pRes = await api.get('/appointments/patients');
-        setPatients(pRes.data || []);
-      }
-      if (hasPermission('appointments.doctors.read')) {
-        const dRes = await api.get('/appointments/doctors');
-        setDoctors(dRes.data || []);
-        if (dRes.data && dRes.data.length > 0) {
-          setForm(f => ({ ...f, doctorUserId: dRes.data[0].userId }));
-        }
-      }
     } catch (err) {
       setLoadError(
         getApiErrorMessage(
@@ -75,6 +70,19 @@ export default function Appointments() {
   useEffect(() => {
     loadData();
   }, []);
+
+  const openBooking = async () => {
+    try {
+      const [pRes, dRes] = await Promise.all([
+        hasPermission('appointments.patients.read') ? api.get('/appointments/patients') : Promise.resolve({data: []}),
+        hasPermission('appointments.doctors.read') ? api.get('/appointments/doctors') : Promise.resolve({data: []}),
+      ]);
+      setPatients(pRes.data || []);
+      setDoctors(dRes.data || []);
+      if (dRes.data?.length) setForm(f => ({ ...f, doctorUserId: f.doctorUserId || dRes.data[0].userId }));
+      setShowModal(true);
+    } catch (err) { toast.error(getApiErrorMessage(err, 'Unable to load booking options.')); }
+  };
 
   const handleBook = async (e) => {
     e.preventDefault();
@@ -185,7 +193,7 @@ export default function Appointments() {
         </div>
         {hasPermission('appointments.book') && (
           <button
-            onClick={() => setShowModal(true)}
+            onClick={openBooking}
             className="flex items-center gap-2 px-5 py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-2xl text-xs font-bold shadow-md shadow-brand-600/25 transition"
           >
             <Plus className="w-4 h-4" />
@@ -235,7 +243,7 @@ export default function Appointments() {
           </div>
           <div>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Consultations</p>
-            <p className="text-2xl font-extrabold text-slate-900">{appointments.length}</p>
+            <p className="text-2xl font-extrabold text-slate-900">{total}</p>
           </div>
         </div>
         <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-soft flex items-center gap-4 sc-card-lift">
@@ -243,7 +251,7 @@ export default function Appointments() {
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Awaiting Check-In</p>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Awaiting Check-In (page)</p>
             <p className="text-2xl font-extrabold text-slate-900">{bookedCount}</p>
           </div>
         </div>
@@ -252,7 +260,7 @@ export default function Appointments() {
             <CheckCircle className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Checked In Today</p>
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Checked In (page)</p>
             <p className="text-2xl font-extrabold text-slate-900">{checkedInCount}</p>
           </div>
         </div>
@@ -267,8 +275,8 @@ export default function Appointments() {
 
       <div className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-soft">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-          <span className="font-bold text-sm text-slate-800">Consultation Schedule ({appointments.length})</span>
-          <button onClick={loadData} className="text-xs bg-brand-50 text-brand-700 hover:bg-brand-100 px-3 py-1.5 rounded-xl font-bold transition">Refresh List</button>
+          <span className="font-bold text-sm text-slate-800">Consultation Schedule ({total})</span>
+          <button disabled={loading} onClick={loadData} className="text-xs bg-brand-50 text-brand-700 hover:bg-brand-100 px-3 py-1.5 rounded-xl font-bold transition">Refresh List</button>
         </div>
 
         {loading ? (
@@ -426,6 +434,12 @@ export default function Appointments() {
         )}
       </div>
 
+
+      <div className="flex items-center justify-between gap-3">
+        <button disabled={loading || page <= 1} onClick={() => loadData(page - 1)} className="px-4 py-2 rounded-xl border disabled:opacity-50">Previous</button>
+        <span>Page {page} of {Math.max(1, Math.ceil(total / pageSize))}</span>
+        <button disabled={loading || page * pageSize >= total} onClick={() => loadData(page + 1)} className="px-4 py-2 rounded-xl border disabled:opacity-50">Next</button>
+      </div>
 
       <ConfirmDialog
         open={Boolean(appointmentToCancel)}

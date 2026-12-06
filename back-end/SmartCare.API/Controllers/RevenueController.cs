@@ -23,21 +23,21 @@ public class RevenueController : ControllerBase
     [Authorize(Policy = AppPermissions.RevenueRead)]
     public async Task<IActionResult> Summary(CancellationToken ct)
     {
-        var packages = await _context.PrepaidPackage.ToListAsync(ct);
-        var totalCash = packages.Sum(p => p.TotalAmount);
-        var earned = packages.Sum(p => p.TotalSessions > 0 ? Math.Round((p.TotalAmount / p.TotalSessions) * p.UsedSessions, 2) : 0m);
-        var deferred = totalCash - earned;
-
-        return Ok(new RevenueSummaryResponse
+        var summary = new RevenueSummaryResponse();
+        await foreach (var p in _context.PrepaidPackage.AsNoTracking()
+            .Select(p => new { p.TotalAmount, p.TotalSessions, p.UsedSessions })
+            .AsAsyncEnumerable().WithCancellation(ct))
         {
-            TotalCashCollected = totalCash,
-            TotalEarnedRevenue = earned,
-            TotalDeferredRevenue = deferred,
-            TotalPackagesCount = packages.Count,
-            ActivePackagesCount = packages.Count(p => p.UsedSessions < p.TotalSessions),
-            TotalSessionsSold = packages.Sum(p => p.TotalSessions),
-            TotalSessionsConsumed = packages.Sum(p => p.UsedSessions)
-        });
+            summary.TotalCashCollected += p.TotalAmount;
+            summary.TotalEarnedRevenue += p.TotalSessions > 0
+                ? Math.Round((p.TotalAmount / p.TotalSessions) * p.UsedSessions, 2) : 0m;
+            summary.TotalPackagesCount++;
+            if (p.UsedSessions < p.TotalSessions) summary.ActivePackagesCount++;
+            summary.TotalSessionsSold += p.TotalSessions;
+            summary.TotalSessionsConsumed += p.UsedSessions;
+        }
+        summary.TotalDeferredRevenue = summary.TotalCashCollected - summary.TotalEarnedRevenue;
+        return Ok(summary);
     }
 
     [HttpGet("packages")]

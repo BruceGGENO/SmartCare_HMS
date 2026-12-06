@@ -10,6 +10,11 @@ const SESSION_HINT_KEY = 'smartcare_session_active';
 // so XSS cannot read tokens from Web Storage; page reloads silently refresh via HttpOnly cookie.
 let memoryToken = null;
 let memoryUser = null;
+let sessionGeneration = 0;
+export const getSessionGeneration = () => sessionGeneration;
+function identity(user) {
+    return JSON.stringify([user?.userId, user?.userName, [...(user?.roles || [])].sort(), [...(user?.permissions || [])].sort()]);
+}
 
 // Clean up any legacy localStorage token keys on load.
 try {
@@ -45,6 +50,10 @@ export function saveSession(token, user) {
         throw new Error('Invalid authentication session.');
     }
 
+    if (identity(memoryUser) !== identity(user)) {
+        sessionGeneration++;
+        clearAllApiCache();
+    }
     memoryToken = token;
     memoryUser = user;
 
@@ -56,6 +65,7 @@ export function saveSession(token, user) {
 }
 
 export function clearSession() {
+    sessionGeneration++;
     memoryToken = null;
     memoryUser = null;
 

@@ -20,7 +20,7 @@ public class AuditController : ControllerBase
     public async Task<IActionResult> List([FromQuery] int take = 100, CancellationToken ct = default)
     {
         var limit = Math.Clamp(take, 1, 500);
-        var logs = await _context.AuditLog
+        var logs = await _context.AuditLog.AsNoTracking()
             .OrderByDescending(a => a.OccurredAtUtc)
             .Take(limit)
             .ToListAsync(ct);
