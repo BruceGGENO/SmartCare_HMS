@@ -91,8 +91,7 @@ public class DischargeController : ControllerBase
         {
             ("Clinical clearance", 1),
             ("Medication reconciliation", 2),
-            ("Billing clearance", 3),
-            ("Patient education & follow-up", 4)
+            ("Patient education & follow-up", 3)
         };
         foreach (var (name, order) in defaultSteps)
         {
