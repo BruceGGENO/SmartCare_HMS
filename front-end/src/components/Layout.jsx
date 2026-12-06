@@ -5,7 +5,6 @@ import React, {
 } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
-import ApiConnectionStatus from './ApiConnectionStatus';
 import AccessibilityControls from './AccessibilityControls';
 import { canAccessRoute } from '../config/routePermissions';
 import {
@@ -230,10 +229,7 @@ export default function Layout() {
                 </p>
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-brand-100 flex items-center justify-between text-[10px]">
-              <span className="bg-white text-brand-700 px-2.5 py-0.5 rounded-full border border-brand-200 font-bold">
-                {user?.permissions?.length || 0} Permissions
-              </span>
+            <div className="mt-3 pt-2.5 border-t border-brand-100 flex items-center justify-end text-[10px]">
               <span className="text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                 Online
@@ -354,8 +350,6 @@ export default function Layout() {
               <span>Public Portal</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
-
-            <ApiConnectionStatus />
           </div>
         </header>
 
