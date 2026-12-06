@@ -13,6 +13,12 @@ using SmartCare.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
+
+// Ensure the TOTP table and stored procedures exist before the API handles requests.
+await TotpDatabaseInitializer.EnsureAsync(connectionString);
+
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);

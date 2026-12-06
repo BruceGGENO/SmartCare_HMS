@@ -6,7 +6,7 @@
                                  }
                 },
   "ConnectionStrings": {
-    "DefaultConnection": "Server=Arthur\\SQLEXPRESS;Database=SmartCareHMS_Arthur;Trusted_Connection=True;TrustServerCertificate=True"
+    "DefaultConnection": "Server=DESKTOP-1B1BE1O\\SQLEXPRESS;Database=SmartCareHMS_Elv;Trusted_Connection=True;TrustServerCertificate=True"
   },
     "Jwt":  {
                 "Issuer":  "SmartCare.API",

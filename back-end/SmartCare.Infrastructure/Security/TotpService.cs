@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
@@ -44,21 +45,30 @@ public sealed class TotpService : ITotpService
         string base32Secret;
         if (existing is not null)
         {
-            base32Secret = DecryptSecret(existing.EncryptedSecret);
+            try
+            {
+                base32Secret = DecryptSecret(existing.EncryptedSecret);
+            }
+            catch (InvalidOperationException)
+            {
+                // An unconfirmed setup can safely be rotated. This handles rows
+                // written by the old/plaintext format or truncated legacy data.
+                base32Secret = await CreateAndStoreSetupSecretAsync(user.UserId, cancellationToken);
+            }
+            catch (FormatException)
+            {
+                // The stored payload is not valid base64, so replace the pending setup.
+                base32Secret = await CreateAndStoreSetupSecretAsync(user.UserId, cancellationToken);
+            }
+            catch (CryptographicException)
+            {
+                // The payload was encrypted with an incompatible key or is corrupted.
+                base32Secret = await CreateAndStoreSetupSecretAsync(user.UserId, cancellationToken);
+            }
         }
         else
         {
-            var rawSecret = RandomNumberGenerator.GetBytes(20);
-            base32Secret = ToBase32(rawSecret);
-            await _sql.ExecuteNonQueryAsync(
-                "dbo.sp_UpsertUserTotp",
-                new Dictionary<string, object?>
-                {
-                    ["UserId"] = user.UserId,
-                    ["EncryptedSecret"] = EncryptSecret(base32Secret),
-                    ["IsConfirmed"] = false
-                },
-                cancellationToken);
+            base32Secret = await CreateAndStoreSetupSecretAsync(user.UserId, cancellationToken);
         }
 
         var accountLabel = Uri.EscapeDataString($"SmartCareHMS:{user.UserName}");
@@ -66,6 +76,24 @@ public sealed class TotpService : ITotpService
         var uri = $"otpauth://totp/{accountLabel}?secret={base32Secret}&issuer={issuer}&digits=6&period=30";
 
         return new TotpSetupInfo(base32Secret, uri);
+    }
+
+    private async Task<string> CreateAndStoreSetupSecretAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var base32Secret = ToBase32(RandomNumberGenerator.GetBytes(20));
+        await _sql.ExecuteNonQueryAsync(
+            "dbo.sp_UpsertUserTotp",
+            new Dictionary<string, object?>
+            {
+                ["UserId"] = userId,
+                ["EncryptedSecret"] = EncryptSecret(base32Secret),
+                ["IsConfirmed"] = false
+            },
+            cancellationToken);
+
+        return base32Secret;
     }
 
     public async Task<LoginResult> VerifyLoginTotpAsync(string userName, string code, CancellationToken cancellationToken = default)
@@ -125,11 +153,50 @@ public sealed class TotpService : ITotpService
     {
         var rows = await _sql.QueryAsync(
             "dbo.sp_GetUserTotp",
-            r => new UserTotpRow(r.Get<string>("EncryptedSecret"), r.Get<bool>("IsConfirmed")),
+            r =>
+            {
+                // Support database deployments whose procedure exposes the
+                // same values under different column names.
+                var secretColumn = FindColumn(r, true, "EncryptedSecret", "TotpSecret", "Secret", "SecretValue");
+                var confirmedColumn = FindColumn(r, false, "IsConfirmed", "Confirmed", "TotpConfirmed", "TotpEnabled");
+                if (secretColumn is null || confirmedColumn is null)
+                {
+                    var columns = string.Join(", ", Enumerable.Range(0, r.FieldCount).Select(r.GetName));
+                    throw new InvalidOperationException(
+                        "dbo.sp_GetUserTotp did not return a TOTP secret and confirmation flag. " +
+                        $"Returned columns: {columns}");
+                }
+
+                return new UserTotpRow(
+                    r.Get<string>(secretColumn),
+                    r.Get<bool>(confirmedColumn));
+            },
             new Dictionary<string, object?> { ["UserId"] = userId },
             cancellationToken);
 
         return rows.Count > 0 ? rows[0] : null;
+    }
+
+    private static string? FindColumn(IDataRecord record, bool allowSecretNameMatch, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (record.HasColumn(name))
+                return name;
+        }
+
+        // Last-resort compatibility for an older procedure that uses a
+        // different secret name but returns the same shape.
+        if (allowSecretNameMatch)
+        {
+            for (var i = 0; i < record.FieldCount; i++)
+            {
+                if (record.GetName(i).Contains("secret", StringComparison.OrdinalIgnoreCase))
+                    return record.GetName(i);
+            }
+        }
+
+        return null;
     }
 
     private static string ComputeTotp(byte[] secret, long timeStep)
@@ -166,8 +233,8 @@ public sealed class TotpService : ITotpService
 
     private string DecryptSecret(string payload)
     {
-        var parts = payload.Split('.');
-        if (parts.Length != 3)
+        var parts = payload.Split('.', StringSplitOptions.None);
+        if (parts.Length != 3 || parts.Any(string.IsNullOrWhiteSpace))
         {
             throw new InvalidOperationException("Stored TOTP secret format is invalid.");
         }
@@ -175,6 +242,11 @@ public sealed class TotpService : ITotpService
         var nonce = Convert.FromBase64String(parts[0]);
         var tag = Convert.FromBase64String(parts[1]);
         var cipher = Convert.FromBase64String(parts[2]);
+        if (nonce.Length != 12 || tag.Length != 16 || cipher.Length == 0)
+        {
+            throw new InvalidOperationException("Stored TOTP secret format is invalid.");
+        }
+
         var plainBytes = new byte[cipher.Length];
 
         using var aes = new AesGcm(_encryptionKey, 16);
