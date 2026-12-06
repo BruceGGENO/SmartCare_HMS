@@ -1,154 +1,179 @@
-using FluentValidation;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.Application.DTOs.Requests;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models;
+using SmartCare.API.Models.Requests;
+using SmartCare.API.Models.Responses;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class RevenueController : ControllerBase
+public class RevenueController : ControllerBase
 {
-    private readonly IRevenueService _revenue;
-    private readonly ICurrentUser _currentUser;
-    private readonly IAuditLogger _audit;
-    private readonly IValidator<PurchasePackageRequest> _purchaseValidator;
-    private readonly IValidator<ConsumePackageSessionRequest> _consumeValidator;
+    private readonly ApiContext _context;
 
-    public RevenueController(
-        IRevenueService revenue,
-        ICurrentUser currentUser,
-        IAuditLogger audit,
-        IValidator<PurchasePackageRequest> purchaseValidator,
-        IValidator<ConsumePackageSessionRequest> consumeValidator)
-    {
-        _revenue = revenue;
-        _currentUser = currentUser;
-        _audit = audit;
-        _purchaseValidator = purchaseValidator;
-        _consumeValidator = consumeValidator;
-    }
+    public RevenueController(ApiContext context) => _context = context;
 
     [HttpGet("summary")]
     [Authorize(Policy = AppPermissions.RevenueRead)]
-    [ProducesResponseType(typeof(RevenueSummaryResponse), StatusCodes.Status200OK)]
-    public async Task<IActionResult> Summary(CancellationToken cancellationToken) =>
-        Ok(await _revenue.GetSummaryAsync(cancellationToken));
+    public async Task<IActionResult> Summary(CancellationToken ct)
+    {
+        var packages = await _context.PrepaidPackage.ToListAsync(ct);
+        var totalCash = packages.Sum(p => p.TotalAmount);
+        var earned = packages.Sum(p => p.TotalSessions > 0 ? Math.Round((p.TotalAmount / p.TotalSessions) * p.UsedSessions, 2) : 0m);
+        var deferred = totalCash - earned;
+
+        return Ok(new RevenueSummaryResponse
+        {
+            TotalCashCollected = totalCash,
+            TotalEarnedRevenue = earned,
+            TotalDeferredRevenue = deferred,
+            TotalPackagesCount = packages.Count,
+            ActivePackagesCount = packages.Count(p => p.UsedSessions < p.TotalSessions),
+            TotalSessionsSold = packages.Sum(p => p.TotalSessions),
+            TotalSessionsConsumed = packages.Sum(p => p.UsedSessions)
+        });
+    }
 
     [HttpGet("packages")]
     [Authorize(Policy = AppPermissions.RevenueRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<PrepaidPackageResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListPackages(
-        [FromQuery] int? patientId,
-        CancellationToken cancellationToken) =>
-        Ok(await _revenue.ListPackagesAsync(patientId, cancellationToken));
+    public async Task<IActionResult> Packages([FromQuery] int? patientId, CancellationToken ct)
+    {
+        var list = await _context.PrepaidPackage
+            .Where(p => patientId == null || p.PatientId == patientId.Value)
+            .OrderByDescending(p => p.PurchasedAtUtc)
+            .Select(p => MapPackage(p))
+            .ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpGet("packages/{id:int}")]
     [Authorize(Policy = AppPermissions.RevenueRead)]
-    [ProducesResponseType(typeof(PrepaidPackageResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetPackage(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetPackage(int id, CancellationToken ct)
     {
-        var package = await _revenue.GetPackageByIdAsync(id, cancellationToken);
-        return package is null ? NotFound() : Ok(package);
+        var pkg = await _context.PrepaidPackage.FindAsync([id], ct);
+        return pkg == null ? NotFound() : Ok(MapPackage(pkg));
     }
 
     [HttpGet("usages")]
     [Authorize(Policy = AppPermissions.RevenueRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<PackageUsageResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> RecentUsages(CancellationToken cancellationToken) =>
-        Ok(await _revenue.ListRecentUsagesAsync(cancellationToken));
+    public async Task<IActionResult> Usages([FromQuery] int? packageId, CancellationToken ct)
+    {
+        var list = await (
+            from u in _context.PackageUsage
+            join p in _context.PrepaidPackage on u.PackageId equals p.PackageId
+            where packageId == null || u.PackageId == packageId.Value
+            orderby u.ConsumedAtUtc descending
+            select new PackageUsageResponse
+            {
+                UsageId = u.UsageId,
+                PackageId = u.PackageId,
+                PackageName = p.PackageName,
+                SessionNumber = u.SessionNumber,
+                RecognizedAmount = u.RecognizedAmount,
+                Notes = u.Notes,
+                ConsumedAtUtc = u.ConsumedAtUtc
+            }).ToListAsync(ct);
+        return Ok(list);
+    }
 
     [HttpGet("export")]
     [Authorize(Policy = AppPermissions.RevenueRead)]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> ExportCsv(CancellationToken cancellationToken)
+    public async Task<IActionResult> Export(CancellationToken ct)
     {
-        var bytes = await _revenue.ExportReconciliationCsvAsync(cancellationToken);
-        var fileName = $"revenue-reconciliation-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv";
-        return File(bytes, "text/csv", fileName);
+        var packages = await _context.PrepaidPackage
+            .OrderByDescending(p => p.PurchasedAtUtc)
+            .ToListAsync(ct);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("PackageId,PatientName,PatientMrn,PackageName,TotalSessions,UsedSessions,TotalAmount,PurchasedAtUtc");
+        foreach (var p in packages)
+            sb.AppendLine($"{p.PackageId},\"{p.PatientName.Replace("\"", "\"\"")}\",{p.PatientMrn},\"{p.PackageName.Replace("\"", "\"\"")}\",{p.TotalSessions},{p.UsedSessions},{p.TotalAmount},{p.PurchasedAtUtc:O}");
+
+        return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "smartcare-revenue-export.csv");
     }
 
     [HttpPost("packages")]
-    [Authorize(Policy = AppPermissions.RevenuePurchase)]
-    [ProducesResponseType(typeof(PrepaidPackageResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Purchase(
-        [FromBody] PurchasePackageRequest request,
-        CancellationToken cancellationToken)
+    [Authorize(Policy = AppPermissions.RevenueManage)]
+    public async Task<IActionResult> Purchase([FromBody] PurchasePackageRequest request, CancellationToken ct)
     {
-        var validation = await _purchaseValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        if (request.PatientId <= 0 || string.IsNullOrWhiteSpace(request.PackageName) || request.TotalSessions <= 0 || request.TotalAmount <= 0)
+            return BadRequest(new ApiMessageResponse { Message = "Patient, package name, positive sessions, and positive amount are required." });
 
-        try
+        var patient = await _context.Patient.FindAsync([request.PatientId], ct);
+        if (patient == null) return BadRequest(new ApiMessageResponse { Message = "Patient not found." });
+
+        var pkg = new PrepaidPackage
         {
-            var created = await _revenue.PurchaseAsync(
-                request.PatientId,
-                request.PackageName,
-                request.TotalSessions,
-                request.TotalAmount,
-                cancellationToken);
+            PatientId = patient.PatientId,
+            PatientName = patient.FullName,
+            PatientMrn = patient.Mrn,
+            PackageName = request.PackageName.Trim(),
+            TotalSessions = request.TotalSessions,
+            UsedSessions = 0,
+            TotalAmount = request.TotalAmount,
+            PurchasedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.PrepaidPackage.Add(pkg);
+        await _context.SaveChangesAsync(ct);
 
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Package.Purchase",
-                EntityType = "PrepaidPackage",
-                EntityId = created.PackageId.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, cancellationToken);
-
-            return CreatedAtAction(nameof(GetPackage), new { id = created.PackageId }, created);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new ApiMessageResponse { Message = ex.Message });
-        }
+        await ControllerHelper.LogAuditAsync(_context, "Revenue.PurchasePackage", "PrepaidPackage", pkg.PackageId.ToString(), User, "Success", ct);
+        return CreatedAtAction(nameof(GetPackage), new { id = pkg.PackageId }, MapPackage(pkg));
     }
 
     [HttpPost("packages/{id:int}/consume")]
-    [Authorize(Policy = AppPermissions.RevenueConsume)]
-    [ProducesResponseType(typeof(PackageUsageResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Consume(
-        int id,
-        [FromBody] ConsumePackageSessionRequest? request,
-        CancellationToken cancellationToken)
+    [Authorize(Policy = AppPermissions.RevenueManage)]
+    public async Task<IActionResult> Consume(int id, [FromBody] ConsumePackageSessionRequest request, CancellationToken ct)
     {
-        request ??= new ConsumePackageSessionRequest();
-        var validation = await _consumeValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return BadRequest(new ApiMessageResponse { Message = string.Join(" ", validation.Errors.Select(e => e.ErrorMessage)) });
+        await using var tx = await _context.Database.BeginTransactionAsync(ct);
 
-        if (await _revenue.GetPackageByIdAsync(id, cancellationToken) is null)
-            return NotFound();
+        var pkg = await _context.PrepaidPackage.FindAsync([id], ct);
+        if (pkg == null) return Conflict(new ApiMessageResponse { Message = "Package not found." });
+        if (pkg.UsedSessions >= pkg.TotalSessions)
+            return Conflict(new ApiMessageResponse { Message = "All sessions in this package have already been consumed." });
 
-        try
+        pkg.UsedSessions++;
+        var recognized = Math.Round(pkg.TotalAmount / pkg.TotalSessions, 2);
+        var usage = new PackageUsage
         {
-            var usage = await _revenue.ConsumeSessionAsync(id, request.Notes, cancellationToken);
+            PackageId = pkg.PackageId,
+            SessionNumber = pkg.UsedSessions,
+            RecognizedAmount = recognized,
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
+            ConsumedAtUtc = DateTimeOffset.UtcNow
+        };
+        _context.PackageUsage.Add(usage);
+        await _context.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
-            await _audit.LogAsync(new AuditEvent
-            {
-                Action = "Package.Consume",
-                EntityType = "PrepaidPackage",
-                EntityId = id.ToString(),
-                ActorUserId = _currentUser.UserId,
-                Outcome = "Success"
-            }, cancellationToken);
-
-            return Ok(usage);
-        }
-        catch (InvalidOperationException ex)
+        await ControllerHelper.LogAuditAsync(_context, "Revenue.ConsumeSession", "PrepaidPackage", id.ToString(), User, "Success", ct);
+        return Ok(new PackageUsageResponse
         {
-            return Conflict(new ApiMessageResponse { Message = ex.Message });
-        }
+            UsageId = usage.UsageId,
+            PackageId = pkg.PackageId,
+            PackageName = pkg.PackageName,
+            SessionNumber = usage.SessionNumber,
+            RecognizedAmount = usage.RecognizedAmount,
+            Notes = usage.Notes,
+            ConsumedAtUtc = usage.ConsumedAtUtc
+        });
     }
+
+    private static PrepaidPackageResponse MapPackage(PrepaidPackage p) => new()
+    {
+        PackageId = p.PackageId,
+        PatientId = p.PatientId,
+        PatientName = p.PatientName,
+        PatientMrn = p.PatientMrn,
+        PackageName = p.PackageName,
+        TotalSessions = p.TotalSessions,
+        UsedSessions = p.UsedSessions,
+        TotalAmount = p.TotalAmount,
+        PurchasedAtUtc = p.PurchasedAtUtc
+    };
 }

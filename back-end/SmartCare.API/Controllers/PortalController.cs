@@ -1,89 +1,157 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SmartCare.Application.DTOs.Responses;
-using SmartCare.Application.Interfaces.Security;
-using SmartCare.Application.Interfaces.Services;
-using SmartCare.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+using SmartCare.API.Data;
+using SmartCare.API.Helpers;
+using SmartCare.API.Models.Responses;
 
 namespace SmartCare.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class PortalController : ControllerBase
+public class PortalController : ControllerBase
 {
-    private readonly IAppointmentService _appointments;
-    private readonly ICurrentUser _currentUser;
+    private readonly ApiContext _context;
 
-    public PortalController(IAppointmentService appointments, ICurrentUser currentUser)
-    {
-        _appointments = appointments;
-        _currentUser = currentUser;
-    }
+    public PortalController(ApiContext context) => _context = context;
 
     [HttpGet("appointments")]
     [Authorize(Policy = AppPermissions.PortalAppointmentsRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<AppointmentResponse>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> MyAppointments(CancellationToken cancellationToken)
+    public async Task<IActionResult> MyAppointments(CancellationToken ct)
     {
-        var patientId = await RequirePatientId(cancellationToken);
-        if (patientId is null)
+        var patientId = await RequirePatientIdAsync(ct);
+        if (patientId == null)
             return NotFound(new ApiMessageResponse { Message = "No patient record is linked to this account." });
 
-        return Ok(await _appointments.ListAsync(null, patientId, null, cancellationToken));
+        return Ok(await GetPatientAppointmentsAsync(patientId.Value, ct));
     }
 
     [HttpGet("appointments/{id:int}")]
     [Authorize(Policy = AppPermissions.PortalAppointmentsRead)]
-    [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> AppointmentDetails(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> AppointmentDetails(int id, CancellationToken ct)
     {
-        var patientId = await RequirePatientId(cancellationToken);
-        var item = await _appointments.GetByIdAsync(id, cancellationToken);
-        if (patientId is null || item is null)
-            return NotFound();
-        if (item.PatientId != patientId)
-            return Forbid();
+        var patientId = await RequirePatientIdAsync(ct);
+        if (patientId == null) return NotFound();
 
+        var item = (await GetPatientAppointmentsAsync(patientId.Value, ct)).FirstOrDefault(a => a.Id == id);
+        if (item == null)
+        {
+            if (await _context.Appointment.AnyAsync(a => a.AppointmentId == id, ct))
+                return Forbid();
+            return NotFound();
+        }
         return Ok(item);
     }
 
     [HttpGet("history")]
     [Authorize(Policy = AppPermissions.PortalHistoryRead)]
-    [ProducesResponseType(typeof(PortalHistoryResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> History(CancellationToken cancellationToken)
+    public async Task<IActionResult> History(CancellationToken ct)
     {
-        var patientId = await RequirePatientId(cancellationToken);
-        if (patientId is null)
+        var patientId = await RequirePatientIdAsync(ct);
+        if (patientId == null)
             return NotFound(new ApiMessageResponse { Message = "No patient record is linked to this account." });
 
-        var history = await _appointments.ListHistoryAsync(patientId.Value, cancellationToken);
-        var notes = await _appointments.ListReleasedNotesAsync(patientId.Value, cancellationToken);
-        var prescriptions = await _appointments.ListPrescriptionsAsync(patientId.Value, cancellationToken);
-        return Ok(new PortalHistoryResponse { Appointments = history, Notes = notes, Prescriptions = prescriptions });
+        var appointments = await GetPatientAppointmentsAsync(patientId.Value, ct);
+        var notes = await _context.ReleasedClinicalNote
+            .Where(n => n.PatientId == patientId.Value)
+            .OrderByDescending(n => n.CreatedAtUtc)
+            .Select(n => new ReleasedNoteResponse
+            {
+                NoteId = n.NoteId,
+                CreatedAtUtc = n.CreatedAtUtc,
+                AuthorName = n.AuthorName,
+                Body = n.Body
+            }).ToListAsync(ct);
+
+        var prescriptions = await (
+            from pr in _context.Prescription
+            join p in _context.Patient on pr.PatientId equals p.PatientId
+            join d in _context.Drug on pr.DrugId equals d.DrugId
+            where pr.PatientId == patientId.Value
+            orderby pr.PrescribedAtUtc descending
+            select new PrescriptionResponse
+            {
+                PrescriptionId = pr.PrescriptionId,
+                PatientId = pr.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                DrugId = pr.DrugId,
+                DrugCode = d.Code,
+                DrugName = d.Name,
+                Strength = d.Strength,
+                Dose = pr.Dose,
+                Quantity = pr.Quantity,
+                PrescribedByUserId = pr.PrescribedByUserId,
+                Status = pr.Status,
+                PrescribedAtUtc = pr.PrescribedAtUtc,
+                DispensedAtUtc = pr.DispensedAtUtc,
+                DispensedByUserId = pr.DispensedByUserId
+            }).ToListAsync(ct);
+
+        return Ok(new PortalHistoryResponse
+        {
+            Appointments = appointments,
+            Notes = notes,
+            Prescriptions = prescriptions
+        });
     }
 
     [HttpGet("packages")]
     [Authorize(Policy = AppPermissions.PortalPackagesRead)]
-    [ProducesResponseType(typeof(IReadOnlyList<PackageBalanceResponse>), StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ApiMessageResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Packages(CancellationToken cancellationToken)
+    public async Task<IActionResult> Packages(CancellationToken ct)
     {
-        var patientId = await RequirePatientId(cancellationToken);
-        if (patientId is null)
+        var patientId = await RequirePatientIdAsync(ct);
+        if (patientId == null)
             return NotFound(new ApiMessageResponse { Message = "No patient record is linked to this account." });
 
-        return Ok(await _appointments.ListPackagesAsync(patientId.Value, cancellationToken));
+        var list = await _context.TreatmentPackage
+            .Where(t => t.PatientId == patientId.Value)
+            .OrderByDescending(t => t.PackagePurchaseId)
+            .Select(t => new PackageBalanceResponse
+            {
+                PackagePurchaseId = t.PackagePurchaseId,
+                Name = t.Name,
+                SessionsPurchased = t.SessionsPurchased,
+                SessionsConsumed = t.SessionsConsumed
+            }).ToListAsync(ct);
+
+        return Ok(list);
     }
 
-    private async Task<int?> RequirePatientId(CancellationToken cancellationToken)
+    private async Task<int?> RequirePatientIdAsync(CancellationToken ct)
     {
-        if (!Guid.TryParse(_currentUser.UserId, out var userId))
-            return null;
-        return await _appointments.FindPatientIdByUserIdAsync(userId, cancellationToken);
+        var userId = ControllerHelper.GetUserId(User);
+        if (userId == null) return null;
+        return await _context.Patient
+            .Where(p => p.UserId == userId.Value)
+            .Select(p => (int?)p.PatientId)
+            .FirstOrDefaultAsync(ct);
     }
+
+    private async Task<List<AppointmentResponse>> GetPatientAppointmentsAsync(int patientId, CancellationToken ct) =>
+        await (
+            from a in _context.Appointment
+            join p in _context.Patient on a.PatientId equals p.PatientId
+            join u in _context.User on a.DoctorUserId equals u.UserId
+            where a.PatientId == patientId
+            orderby a.ScheduledAtUtc descending
+            select new AppointmentResponse
+            {
+                Id = a.AppointmentId,
+                PublicId = a.PublicId,
+                PatientId = a.PatientId,
+                PatientName = p.FullName,
+                PatientMrn = p.Mrn,
+                DoctorUserId = a.DoctorUserId,
+                DoctorName = u.DisplayName,
+                Department = a.Department,
+                ScheduledAtUtc = DateTime.SpecifyKind(a.ScheduledAtUtc, DateTimeKind.Utc),
+                Status = a.Status,
+                CancelReason = a.CancelReason,
+                CheckInCode = a.CheckInCode.Trim(),
+                CheckedInAtUtc = a.QueueEnteredAtUtc.HasValue ? DateTime.SpecifyKind(a.QueueEnteredAtUtc.Value, DateTimeKind.Utc) : null,
+                CalledAtUtc = a.CalledAtUtc.HasValue ? DateTime.SpecifyKind(a.CalledAtUtc.Value, DateTimeKind.Utc) : null,
+                CompletedAtUtc = a.CompletedAtUtc.HasValue ? DateTime.SpecifyKind(a.CompletedAtUtc.Value, DateTimeKind.Utc) : null
+            }).ToListAsync(ct);
 }

@@ -63,7 +63,7 @@ export default function Home() {
   // Active Modals
   const [activeModal, setActiveModal] = useState(null); // 'book' | 'pay' | 'doctor' | 'ward' | 'login'
   const [, setBookingStep] = useState(1);
-  const [, setBookingDept] = useState('');
+  const [bookingDept, setBookingDept] = useState('');
   const [lang, setLang] = useState(() => {
     const saved = localStorage.getItem('smartcare_lang');
     return saved === 'FR' || saved === 'RW' ? saved : 'EN';
@@ -712,7 +712,7 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* MODAL 1: SIMPLE RURAL-FRIENDLY BOOK APPOINTMENT WIZARD */}
       {/* ========================================================================= */}
-      {activeModal === 'book' && (<div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto sc-modal-in"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="book" embedded /></div></div>)}
+      {activeModal === 'book' && (<div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto sc-modal-in"><button aria-label="Close" className="float-right" onClick={() => { setBookingDept(''); setActiveModal(null); }}><X /></button><PublicServices mode="book" embedded department={bookingDept} /></div></div>)}
 
       {/* ========================================================================= */}
       {/* MODAL 3: FIND DOCTOR MODAL */}
