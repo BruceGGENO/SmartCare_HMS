@@ -1,5 +1,5 @@
-import PublicServices from './PublicServices';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+const PublicServices = lazy(() => import('./PublicServices'));
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import api from '../services/api';
@@ -712,14 +712,14 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* MODAL 1: SIMPLE RURAL-FRIENDLY BOOK APPOINTMENT WIZARD */}
       {/* ========================================================================= */}
-      {activeModal === 'book' && (<div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto sc-modal-in"><button aria-label="Close" className="float-right" onClick={() => { setBookingDept(''); setActiveModal(null); }}><X /></button><PublicServices mode="book" embedded department={bookingDept} /></div></div>)}
+      {activeModal === 'book' && (<div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto sc-modal-in"><button aria-label="Close" className="float-right" onClick={() => { setBookingDept(''); setActiveModal(null); }}><X /></button><Suspense fallback={<p role="status">Loading service…</p>}><PublicServices mode="book" embedded department={bookingDept} /></Suspense></div></div>)}
 
       {/* ========================================================================= */}
       {/* MODAL 3: FIND DOCTOR MODAL */}
       {/* ========================================================================= */}
-      {activeModal === 'doctor' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="doctors" embedded /></div></div>)}
+      {activeModal === 'doctor' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><Suspense fallback={<p role="status">Loading service…</p>}><PublicServices mode="doctors" embedded /></Suspense></div></div>)}
 
-      {activeModal === 'ward' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><PublicServices mode="visit" embedded /></div></div>)}
+      {activeModal === 'ward' && (<div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"><div className="bg-white rounded-3xl p-6 w-full max-w-xl max-h-[90vh] overflow-auto"><button aria-label="Close" className="float-right" onClick={() => setActiveModal(null)}><X /></button><Suspense fallback={<p role="status">Loading service…</p>}><PublicServices mode="visit" embedded /></Suspense></div></div>)}
 
       {activeModal === 'hours' && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">

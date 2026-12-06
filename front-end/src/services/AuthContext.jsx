@@ -81,6 +81,7 @@ export const AuthProvider = ({ children }) => {
       if (storedToken || hasSessionHint()) {
         storedToken = await refreshAccessToken();
       }
+      if (operation !== operationRef.current) return;
       if (!storedToken || isTokenExpired(storedToken)) {
         resetSession();
         return;

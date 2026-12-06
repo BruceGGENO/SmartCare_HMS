@@ -46,19 +46,16 @@ export default function Appointments() {
     setLoading(true);
     setLoadError('');
     try {
-      const res = await api.get('/appointments');
+      const [res, pRes, dRes] = await Promise.all([
+        api.get('/appointments'),
+        hasPermission('appointments.patients.read') ? api.get('/appointments/patients') : Promise.resolve({data: []}),
+        hasPermission('appointments.doctors.read') ? api.get('/appointments/doctors') : Promise.resolve({data: []}),
+      ]);
       setAppointments(res.data || []);
-
-      if (hasPermission('appointments.patients.read')) {
-        const pRes = await api.get('/appointments/patients');
-        setPatients(pRes.data || []);
-      }
-      if (hasPermission('appointments.doctors.read')) {
-        const dRes = await api.get('/appointments/doctors');
-        setDoctors(dRes.data || []);
-        if (dRes.data && dRes.data.length > 0) {
-          setForm(f => ({ ...f, doctorUserId: dRes.data[0].userId }));
-        }
+      setPatients(pRes.data || []);
+      setDoctors(dRes.data || []);
+      if (dRes.data?.length) {
+        setForm(f => ({ ...f, doctorUserId: f.doctorUserId || dRes.data[0].userId }));
       }
     } catch (err) {
       setLoadError(

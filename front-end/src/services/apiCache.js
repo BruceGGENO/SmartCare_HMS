@@ -1,109 +1,46 @@
-const CACHE_PREFIX = 'smartcare_cache:';
-const DEFAULT_TTL_MS = 2 * 60 * 1000; // 2 minutes
-const REFERENCE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+// Bounded, in-memory cache. Never persist hospital API payloads in Web Storage.
+const MAX_ENTRIES = 100;
+const entries = new Map();
+let revision = 0;
+const referenceTtl = new Map([
+  ['/public-services/doctors', 60_000],
+  ['/appointments/doctors', 30_000],
+  ['/lab/tests', 60_000],
+  ['/patients/icd', 60_000],
+]);
 
-const REFERENCE_PATHS = [
-  '/public-services/doctors',
-  '/appointments/doctors',
-  '/lab/tests',
-  '/pharmacy/drugs',
-  '/admin/departments',
-  '/admin/roles',
-  '/admin/permissions',
-];
+// Remove payloads left by previous releases.
+try {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('smartcare_cache:')) sessionStorage.removeItem(key);
+  }
+} catch { /* Storage may be disabled. */ }
 
-export function buildCacheKey(url, params) {
-  const cleanUrl = (url || '').split('?')[0];
-  const query = params
-    ? JSON.stringify(
-        Object.keys(params)
-          .sort()
-          .reduce((acc, k) => {
-            if (params[k] !== undefined) acc[k] = params[k];
-            return acc;
-          }, {})
-      )
-    : '';
-  return `${cleanUrl}${query ? `?${query}` : ''}`;
+export const getCacheRevision = () => revision;
+export function buildCacheKey(uri) {
+  const parsed = new URL(uri, 'https://smartcare.invalid');
+  parsed.searchParams.sort(); // preserves repeated-value order
+  return parsed.href;
 }
-
-function getTtl(url) {
-  const cleanUrl = (url || '').split('?')[0];
-  return REFERENCE_PATHS.some((p) => cleanUrl.startsWith(p))
-    ? REFERENCE_TTL_MS
-    : DEFAULT_TTL_MS;
-}
-
 export function getCachedResponse(key) {
-  try {
-    const raw = sessionStorage.getItem(`${CACHE_PREFIX}${key}`);
-    if (!raw) return null;
-
-    const entry = JSON.parse(raw);
-    if (!entry || typeof entry.expiresAt !== 'number' || Date.now() > entry.expiresAt) {
-      sessionStorage.removeItem(`${CACHE_PREFIX}${key}`);
-      return null;
-    }
-
-    return entry.data;
-  } catch {
-    return null;
+  const entry = entries.get(key);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    entries.delete(key);
+    return undefined;
   }
+  return entry.response;
 }
-
-export function setCachedResponse(key, url, data) {
-  try {
-    const payload = JSON.stringify({
-      data,
-      expiresAt: Date.now() + getTtl(url),
-    });
-    sessionStorage.setItem(`${CACHE_PREFIX}${key}`, payload);
-  } catch {
-    // Ignore storage quota errors cleanly.
-  }
+export function setCachedResponse(key, url, response) {
+  const ttl = referenceTtl.get(url.split('?')[0]);
+  if (!ttl) return;
+  entries.delete(key);
+  entries.set(key, { response, expiresAt: Date.now() + ttl });
+  while (entries.size > MAX_ENTRIES) entries.delete(entries.keys().next().value);
 }
-
-export function invalidateCacheByPrefix(url) {
-  try {
-    const cleanUrl = (url || '').split('?')[0];
-    const resourceRoot = '/' + cleanUrl.split('/').filter(Boolean).slice(0, 1).join('/');
-    const keysToRemove = [];
-
-    for (let i = 0; i < sessionStorage.length; i += 1) {
-      const k = sessionStorage.key(i);
-      if (k && k.startsWith(CACHE_PREFIX)) {
-        const cachedPath = k.slice(CACHE_PREFIX.length);
-        const matchesBooking =
-          (cleanUrl.startsWith('/public-services/book') || cleanUrl.startsWith('/appointments')) &&
-          (cachedPath.startsWith('/portal') || cachedPath.startsWith('/appointments'));
-        if (
-          !resourceRoot ||
-          cachedPath.startsWith(resourceRoot) ||
-          cachedPath.startsWith('/dashboard') ||
-          matchesBooking
-        ) {
-          keysToRemove.push(k);
-        }
-      }
-    }
-
-    keysToRemove.forEach((k) => sessionStorage.removeItem(k));
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
+// Writes may affect other modules (e.g. dispensing completes appointments).
+// Conservative invalidation avoids stale cross-module results.
+export function invalidateCacheByPrefix() { clearAllApiCache(); }
 export function clearAllApiCache() {
-  try {
-    const keysToRemove = [];
-    for (let i = 0; i < sessionStorage.length; i += 1) {
-      const k = sessionStorage.key(i);
-      if (k && k.startsWith(CACHE_PREFIX)) {
-        keysToRemove.push(k);
-      }
-    }
-    keysToRemove.forEach((k) => sessionStorage.removeItem(k));
-  } catch {
-    // Ignore storage errors.
-  }
+  revision++;
+  entries.clear();
 }
