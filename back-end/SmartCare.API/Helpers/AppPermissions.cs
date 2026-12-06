@@ -43,7 +43,7 @@ public static class AppPermissions
     public const string BedsAssign = "beds.assign";
 
     public const string DischargeRead = "discharge.read";
-    public const string DischargeManage = "discharge.manage";
+    public const string DischargeManage = "discharge.write";
 
     public const string WaitingRead = "waiting.read";
     public const string WaitingManage = "waiting.manage";

@@ -26,7 +26,7 @@ SELECT v.Code, v.Code FROM (VALUES
     (N'billing.read'), (N'billing.create'), (N'billing.pay'), (N'revenue.read'), (N'revenue.manage'),
     (N'lab.read'), (N'lab.order'), (N'lab.result'),
     (N'pharmacy.read'), (N'pharmacy.prescribe'), (N'pharmacy.dispense'),
-    (N'beds.read'), (N'beds.assign'), (N'discharge.read'), (N'discharge.manage'),
+    (N'beds.read'), (N'beds.assign'), (N'discharge.read'), (N'discharge.write'),
     (N'waiting.read'), (N'waiting.manage'), (N'forecast.read'),
     (N'users.read'), (N'users.create'), (N'users.update'), (N'users.status.manage'),
     (N'users.password.reset'), (N'users.roles.manage'),
