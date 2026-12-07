@@ -4,17 +4,22 @@ SmartCare HMS is a full-stack, role-based Hospital Management System that brings
 
 **Live system:** [https://smartcare-hms-7vek.onrender.com/](https://smartcare-hms-7vek.onrender.com/)
 
-
 ---
 
 ## Table of Contents
 
 1. [Project Overview](#1-project-overview)
 2. [Features by Module](#2-features-by-module)
-3. [Screenshots](#3-screenshots)
 4. [Users, Roles and Permissions](#4-users-roles-and-permissions)
 5. [System Architecture](#5-system-architecture)
 6. [Data Flow and Process Diagrams](#6-data-flow-and-process-diagrams)
+   - [6.1 End-to-end patient journey](#61-end-to-end-patient-journey)
+   - [6.2 Login with optional MFA and token refresh](#62-login-with-optional-mfa-and-token-refresh)
+   - [6.3 Booking and check-in](#63-booking-and-check-in)
+   - [6.4 Prescribe and dispense](#64-prescribe-and-dispense)
+   - [6.5 Appointment status lifecycle](#65-appointment-status-lifecycle)
+   - [6.6 Inpatient stay and discharge](#66-inpatient-stay-and-discharge)
+   - [6.7 Use cases](#67-use-cases)
 7. [Database Design](#7-database-design)
 8. [API Reference](#8-api-reference)
 9. [Front-End Structure](#9-front-end-structure)
@@ -23,9 +28,20 @@ SmartCare HMS is a full-stack, role-based Hospital Management System that brings
 12. [Configuration Reference](#12-configuration-reference)
 13. [Deployment](#13-deployment)
 14. [Testing and Quality Audit](#14-testing-and-quality-audit)
+    - [14.1 Testing tools](#141-testing-tools)
+    - [14.2 End-to-end test scenario](#142-end-to-end-test-scenario)
+    - [14.3 Lighthouse audit](#143-lighthouse-audit)
 15. [How SmartCare Differs from Typical Hospital Management Systems](#15-how-smartcare-differs-from-typical-hospital-management-systems)
 16. [Contribution Summary](#16-contribution-summary)
 17. [Future Enhancements](#17-future-enhancements)
+    - [17.1 Billing and payments (highest priority)](#171-billing-and-payments-highest-priority)
+    - [17.2 Communication and notifications](#172-communication-and-notifications)
+    - [17.3 Clinical depth](#173-clinical-depth)
+    - [17.4 Pharmacy and inventory](#174-pharmacy-and-inventory)
+    - [17.5 Analytics and planning](#175-analytics-and-planning)
+    - [17.6 Patient experience](#176-patient-experience)
+    - [17.7 Security and reliability](#177-security-and-reliability)
+    - [17.8 Quality and integration](#178-quality-and-integration)
 
 ---
 
@@ -81,7 +97,7 @@ SmartCare_HMS/
 ├── database/
 │   ├── scripts/01_schema.sql        Full database schema
 │   └── scripts/02_seed.sql          Reference data seed
-├── docs/                            Project documentation
+├── docs/                            Project documentation and screenshots (docs/images)
 ├── postman/                         Postman collection
 └── docker-compose.yml
 ```
@@ -108,37 +124,8 @@ SmartCare_HMS/
 | **Administration** | Users, roles, role-permission mapping, departments, staff, doctor booking schedule | Super Admin, Hospital Admin |
 | **Dashboard** | Role-aware summary cards, bed occupancy, appointment activity, recent activity | Any staff role |
 
----
+> **Billing:** invoicing and payments are not part of the current version. They are the first planned enhancement (see [17.1](#171-billing-and-payments-highest-priority)).
 
-## 3. Screenshots
-
-### Public home page
-
-<img width="1277" height="719" alt="image" src="https://github.com/user-attachments/assets/cf17d41c-a247-470b-9626-4ac04da7a81a" />
-
-
-### Sign-in
-
-![Sign-in page](docs/images/login.png)
-
-### Dashboard
-
-<img width="1278" height="665" alt="image" src="https://github.com/user-attachments/assets/3905462a-240d-4061-82ed-5259f8e88123" />
-<img width="1277" height="673" alt="image" src="https://github.com/user-attachments/assets/6911a183-1edf-4b22-ae08-d52d22cd5f28" />
-
-
-### Appointments and check-in
-
-<img width="813" height="470" alt="image" src="https://github.com/user-attachments/assets/00d3fb4d-7435-46c5-92ee-78050382af78" />
-
-
-### Waiting room
-
-![Waiting room](docs/images/waiting-room.png)
-
-### Administration
-
-![Administration](docs/images/administration.png)
 
 ---
 
@@ -157,6 +144,7 @@ Access is controlled by **permissions**, not by role names. A role is a bundle o
 | Receptionist | Registration, appointments, check-in |
 | Lab Technician | Lab orders and results |
 | Pharmacist | Stock and dispensing |
+| Billing Staff | Reserved for the planned billing module (no billing pages in the current version) |
 | Patient | Own appointments, history and packages via the portal |
 
 ### Permission groups
@@ -188,7 +176,7 @@ SmartCare is a classic three-tier web application: a React single-page app, a si
 flowchart TB
     subgraph Client["Browser: React + Vite SPA"]
         UI["Pages and components (Tailwind CSS)"]
-        Ctx["AuthContext, session storage, route permissions"]
+        Ctx["AuthContext, in-memory session, route permissions"]
         Ax["Axios client: bearer token, auto refresh, GET cache"]
         UI --> Ctx --> Ax
     end
@@ -378,7 +366,7 @@ flowchart LR
         U5["Diagnose, record allergies, order tests, prescribe"]
         U6["Record lab results"]
         U7["Dispense medication and track stock"]
-        U9["Manage staff, roles, permissions, revenue and audit"]
+        U8["Manage staff, roles, permissions, revenue and audit"]
     end
 
     Patient --> U1
@@ -389,7 +377,7 @@ flowchart LR
     Doctor --> U4
     Lab --> U6
     Pharm --> U7
-    Admin --> U9
+    Admin --> U8
 ```
 
 ---
@@ -450,7 +438,7 @@ erDiagram
 
 | Data | Content |
 | :--- | :--- |
-| Roles | The roles listed above |
+| Roles | The nine roles listed in section 4 |
 | Permissions | All permission codes; Super Admin receives all of them |
 | Departments | General Medicine, Cardiology, Pediatrics, Neurology, Orthopedics, Dermatology, Emergency and Trauma, Laboratory and Diagnostics, Pharmacy, Administration and Reception |
 | Lab tests | CBC, CMP, CRP, UA, CXR |
@@ -520,7 +508,7 @@ Common responses: `400` validation problem, `401` not signed in, `403` missing p
 
 ### Other front-end features
 
-- Dashboard configured for the Kigali time zone, `en-RW`  (`dashboard.config.js`).
+- Dashboard configured for the Kigali time zone, `en-RW` (`dashboard.config.js`).
 - Accessibility controls and theme handling (`AccessibilityContext`, `AccessibilityControls`).
 - Reusable UI parts: `StatusBadge`, `ConfirmDialog`, `EmptyState`, `ErrorState`, `PageLoader`, `ErrorBoundary`, toast notifications.
 - Home-page text translations in `utils/homeTranslations.js`.
@@ -661,14 +649,14 @@ The database container starts empty. Run `01_schema.sql` and `02_seed.sql` again
 
 ## 14. Testing and Quality Audit
 
-### Testing tools
+### 14.1 Testing tools
 
 - `postman/SmartCare_Auth.postman_collection.json`: health, login, current user, OTP and outbox requests.
 - `back-end/SmartCare.API/SmartCare.API.http`: requests runnable from Visual Studio.
 - Scalar UI at `/scalar` in Development.
 - `npm run build` in `front-end/` to confirm the front end compiles.
 
-### End-to-end test scenario
+### 14.2 End-to-end test scenario
 
 1. Sign in as Super Admin with the authenticator code.
 2. Register a patient, then book an appointment.
@@ -678,7 +666,7 @@ The database container starts empty. Run `01_schema.sql` and `02_seed.sql` again
 6. Admit the patient to a bed, start a discharge case, complete all steps, confirm the bed becomes available.
 7. Open the audit log and confirm every step was recorded.
 
-### Lighthouse audit
+### 14.3 Lighthouse audit
 
 Results for the live sign-in page, [https://smartcare-hms-7vek.onrender.com/login](https://smartcare-hms-7vek.onrender.com/login):
 
@@ -697,17 +685,7 @@ Results for the live sign-in page, [https://smartcare-hms-7vek.onrender.com/logi
 | Cumulative Layout Shift | 0 |
 | Speed Index | 0.6 s |
 
-<img width="1600" height="909" alt="image" src="https://github.com/user-attachments/assets/835c7100-8676-4ac6-b94e-12368ed442f2" />
-
-### Browser DevTools checks
-
-Network tab:
-
-![DevTools network tab](docs/images/devtools-network.png)
-
-Application tab (cookies and storage):
-
-![DevTools application tab](docs/images/devtools-cookies.png)
+<img width="1600" height="909" alt="Lighthouse report for the sign-in page" src="https://github.com/user-attachments/assets/835c7100-8676-4ac6-b94e-12368ed442f2" />
 
 ---
 
@@ -756,6 +734,81 @@ Well-known open-source systems such as OpenMRS, OpenEMR and Bahmni are powerful,
 
 ## 17. Future Enhancements
 
-1. Email and SMS notifications through the `Outbox` queue.
-2. Occupancy forecasting based on historical admission data.
-3. Automated unit and integration tests.
+The items below are planned or proposed improvements, ordered by priority. They are not committed to a delivery date.
+
+### 17.1 Billing and payments (highest priority)
+
+SmartCare tracks the whole clinical journey but does not yet charge for it. A billing module would close that gap.
+
+| Capability | Description |
+| :--- | :--- |
+| Itemised invoices | Automatically gather charges from consultations, lab orders, dispensed drugs and bed days into one invoice per visit or admission |
+| Payments | Record payments in RWF by cash, mobile money or card, with partial payments and a running balance |
+| Insurance | Split an invoice between the insurer (for example Mutuelle de Santé or RSSB) and the patient's co-payment |
+| Receipts | Printable and downloadable receipts and statements |
+| Workflow links | Optionally require a settled balance before pharmacy dispensing, and add billing clearance as a discharge step |
+| Reporting | Feed paid invoices into the existing Revenue summary and export |
+| Access control | New permissions such as `billing.read`, `billing.create` and `billing.pay`, assigned to the existing Billing Staff role |
+
+### 17.2 Communication and notifications
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Email and SMS through the `Outbox` queue | Appointment confirmations, reminders and visit codes reach patients automatically |
+| "Your turn is near" messages from the waiting room | Shorter waits at the reception desk |
+| Password reset and account notifications | Less admin work and safer account recovery |
+
+### 17.3 Clinical depth
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Vital signs and nursing notes | A more complete patient record |
+| Treatment plans and printable prescriptions | Continuity of care and clearer hand-over |
+| Lab sample tracking, result verification and reference ranges | Safer, auditable lab results |
+| Emergency triage with priority levels | Urgent patients are seen first |
+| Telemedicine (video or chat consultations) | Follow-up visits without travel |
+
+### 17.4 Pharmacy and inventory
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Low-stock alerts and reorder suggestions | Fewer stock-outs |
+| Batch numbers and expiry-date tracking | Expired drugs are never dispensed |
+| Stock for medical supplies, not only drugs | Whole-hospital inventory control |
+
+### 17.5 Analytics and planning
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Occupancy forecasting from historical admission data | More accurate bed planning than today's projection |
+| Waiting-time analytics and bottleneck reports | Shows where patients wait longest |
+| Exportable PDF and Excel reports for each module | Ready for management and regulators |
+| Staff shift scheduling | Rosters matched to expected demand |
+
+### 17.6 Patient experience
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Full French and Kinyarwanda interface (today only the home page is translated) | Usable by more patients and staff |
+| Document search and browsing in the Documents module | Staff can find uploaded files without an ID |
+| QR visit pass and downloadable records in the patient portal | Faster check-in and self-service |
+| Online payment of invoices in the portal | Less queuing at the cashier |
+| Installable mobile web app (PWA) with limited offline support | Works on weak connections |
+
+### 17.7 Security and reliability
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| HTTP security headers (content security policy, frame protection) | Stronger protection against injected scripts |
+| Avoid caching patient data in the browser's session storage | Less patient data left in the browser |
+| Server-side pagination on large lists | Stays fast as data grows |
+| Database backup and restore plan, and health monitoring | Recovery from failures |
+| Audit-log retention and export | Compliance and investigations |
+
+### 17.8 Quality and integration
+
+| Enhancement | Benefit |
+| :--- | :--- |
+| Automated unit and integration tests | Catch regressions before release |
+| Continuous integration (build and test on every pull request) | Safer collaboration |
+| HL7 FHIR-compatible API | Data exchange with other health information systems |
