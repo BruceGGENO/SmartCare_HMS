@@ -79,7 +79,7 @@ export default function Login() {
           </div>
         )}
 
-        <button className="text-brand-600 mb-4 font-semibold" onClick={()=>navigate('/register')}>Create Patient Account</button><form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {mfaStep ? (
             <>
               <div className="p-3.5 bg-brand-50 border border-brand-200 text-brand-900 text-xs rounded-2xl flex items-start gap-2 font-medium">
