@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../services/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Lock, User, ArrowLeft, ShieldCheck, ChevronRight, Copy, Check } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { getHomeRoute } from '../config/routePermissions';
 
 export default function Login() {
@@ -10,6 +11,7 @@ export default function Login() {
   const [mfaStep, setMfaStep] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaNotice, setMfaNotice] = useState('');
+  const [totpSetupUri, setTotpSetupUri] = useState('');
   const [totpManualKey, setTotpManualKey] = useState('');
   const [copiedKey, setCopiedKey] = useState(false);
   const [error, setError] = useState('');
@@ -42,6 +44,7 @@ export default function Login() {
       setMfaStep(true);
       setMfaCode('');
       setMfaNotice(res.message);
+      setTotpSetupUri(res.totpSetupUri || '');
       setTotpManualKey(res.totpManualKey || '');
       setCopiedKey(false);
     } else {
@@ -83,29 +86,38 @@ export default function Login() {
                 <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-brand-600" />
                 <span>{mfaNotice || 'Privileged accounts require a one-time verification code.'}</span>
               </div>
-              {totpManualKey && (
-                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-2.5 text-xs text-slate-700">
+              {(totpSetupUri || totpManualKey) && (
+                <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3 text-xs text-slate-700">
                   <p className="font-bold text-slate-900">One-Time Authenticator Setup</p>
                   <p>
-                    Open <strong>Microsoft Authenticator</strong> or <strong>Google Authenticator</strong> → tap <strong>+</strong> → <strong>Other account</strong> → <strong>Enter a setup key</strong> (Time-based), then paste this key:
+                    Open <strong>Microsoft Authenticator</strong> or <strong>Google Authenticator</strong>, tap <strong>+</strong>, and scan this QR code (or enter the setup key below):
                   </p>
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
-                    <code className="font-mono text-xs font-bold tracking-wider text-slate-900 break-all">
-                      {totpManualKey.replace(/(.{4})/g, '$1 ').trim()}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(totpManualKey);
-                        setCopiedKey(true);
-                        setTimeout(() => setCopiedKey(false), 2000);
-                      }}
-                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
-                    >
-                      {copiedKey ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedKey ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
+                  {totpSetupUri && (
+                    <div className="flex justify-center py-2">
+                      <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                        <QRCodeSVG value={totpSetupUri} size={160} level="M" includeMargin />
+                      </div>
+                    </div>
+                  )}
+                  {totpManualKey && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
+                      <code className="font-mono text-xs font-bold tracking-wider text-slate-900 break-all">
+                        {totpManualKey.replace(/(.{4})/g, '$1 ').trim()}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(totpManualKey);
+                          setCopiedKey(true);
+                          setTimeout(() => setCopiedKey(false), 2000);
+                        }}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
+                      >
+                        {copiedKey ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedKey ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               <div>
@@ -130,7 +142,7 @@ export default function Login() {
               </button>
               <button
                 type="button"
-                onClick={() => { setMfaStep(false); setMfaCode(''); setError(''); }}
+                onClick={() => { setMfaStep(false); setMfaCode(''); setTotpSetupUri(''); setTotpManualKey(''); setError(''); }}
                 className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-700"
               >
                 Use a different account

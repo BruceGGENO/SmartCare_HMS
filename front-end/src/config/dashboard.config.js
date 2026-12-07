@@ -19,11 +19,6 @@ export const DASHBOARD_SOURCES = Object.freeze([
         permission: PERMISSIONS.BEDS_READ,
     },
     {
-        key: 'revenue',
-        endpoint: '/revenue/summary',
-        permission: PERMISSIONS.REVENUE_READ,
-    },
-    {
         key: 'lab',
         endpoint: '/lab/orders',
         permission: PERMISSIONS.LAB_READ,

@@ -75,13 +75,6 @@ const ACTIONS = [
         theme: 'bg-teal-50 text-teal-600',
     },
     {
-        title: 'Revenue',
-        description: 'Financial performance',
-        path: '/revenue',
-        icon: ChartColumn,
-        theme: 'bg-blue-50 text-blue-600',
-    },
-    {
         title: 'Occupancy forecasting',
         description: 'Capacity planning',
         path: '/occupancy',

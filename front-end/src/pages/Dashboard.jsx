@@ -252,66 +252,6 @@ export default function Dashboard() {
                 </div>
             )}
 
-            {sections.revenue && (
-                <DashboardSection
-                    title="Revenue overview"
-                    description="Accessible financial summary"
-                    icon={ChartColumn}
-                    status={sections.revenue.status}
-                    error={sections.revenue.error}
-                    onRetry={refresh}
-                >
-                    {sections.revenue.data && (
-                        <div className="grid grid-cols-1
-                                        gap-4 sm:grid-cols-3">
-
-                            {[
-                                {
-                                    label: 'Cash collected',
-                                    field: 'cashCollected',
-                                    theme:
-                                        'bg-brand-50 text-brand-700',
-                                },
-                                {
-                                    label: 'Earned revenue',
-                                    field: 'earnedRevenue',
-                                    theme:
-                                        'bg-emerald-50 text-emerald-700',
-                                },
-                                {
-                                    label: 'Deferred revenue',
-                                    field: 'deferredRevenue',
-                                    theme:
-                                        'bg-amber-50 text-amber-700',
-                                },
-                            ].map(item => (
-                                <div
-                                    key={item.field}
-                                    className={`rounded-xl
-                                        p-5 ${item.theme}`}
-                                >
-                                    <p className="text-sm
-                                                  font-medium">
-                                        {item.label}
-                                    </p>
-
-                                    <p className="mt-2
-                                                  break-words
-                                                  text-xl
-                                                  font-extrabold">
-                                        {formatCurrency(
-                                            sections.revenue
-                                                .data[item.field]
-                                        )}
-                                    </p>
-                                </div>
-                            ))}
-
-                        </div>
-                    )}
-                </DashboardSection>
-            )}
-
             {sections.forecast && (
                 <DashboardSection
                     title="Occupancy forecast"

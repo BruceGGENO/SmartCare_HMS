@@ -19,14 +19,6 @@ const sections = [
     ],
   },
   {
-    key: 'packages',
-    title: 'Package balances',
-    permission: 'portal.packages.read',
-    path: '/portal/packages',
-    id: 'packagePurchaseId',
-    columns: ['name', 'sessionsPurchased', 'sessionsConsumed', 'sessionsRemaining'],
-  },
-  {
     key: 'history',
     title: 'History',
     permission: 'portal.history.read',
@@ -76,7 +68,7 @@ export default function Portal() {
       </Link>
       <Workspace
         title="Patient Self-Service Portal"
-        description="Your appointments, packages and released notes"
+        description="Your appointments and released notes"
         notice="When arriving at the hospital, give your registered phone number at reception to check in."
         sections={sections}
       />
