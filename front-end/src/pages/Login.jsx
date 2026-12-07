@@ -20,14 +20,24 @@ export default function Login() {
 
 
 
+  const navigateAfterLogin = (loggedInUser) => {
+    const home = getHomeRoute(loggedInUser);
+    const hasPendingBooking = Boolean(sessionStorage.getItem('smartcare_pending_booking'));
+    if (hasPendingBooking && home === '/portal') {
+      navigate('/public-booking', { replace: true });
+      return;
+    }
+    sessionStorage.removeItem('smartcare_pending_booking');
+    navigate(home, { replace: true });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     if (mfaStep) {
       const res = await verifyMfa(userName, mfaCode);
       if (res.success) {
-        const hasPendingBooking = Boolean(sessionStorage.getItem('smartcare_pending_booking'));
-        navigate(hasPendingBooking ? '/public-booking' : getHomeRoute(res.user), { replace: true });
+        navigateAfterLogin(res.user);
       } else {
         setError(res.message);
       }
@@ -36,10 +46,7 @@ export default function Login() {
 
     const res = await login(userName, password);
     if (res.success) {
-      const hasPendingBooking = Boolean(sessionStorage.getItem('smartcare_pending_booking'));
-      navigate(hasPendingBooking ? '/public-booking' : getHomeRoute(res.user), {
-        replace: true,
-      });
+      navigateAfterLogin(res.user);
     } else if (res.mfaRequired) {
       setMfaStep(true);
       setMfaCode('');
