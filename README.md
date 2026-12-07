@@ -123,11 +123,14 @@ SmartCare_HMS/
 
 ### Dashboard
 
-![Dashboard](docs/images/dashboard.png)
+<img width="1278" height="665" alt="image" src="https://github.com/user-attachments/assets/3905462a-240d-4061-82ed-5259f8e88123" />
+<img width="1277" height="673" alt="image" src="https://github.com/user-attachments/assets/6911a183-1edf-4b22-ae08-d52d22cd5f28" />
+
 
 ### Appointments and check-in
 
-![Appointments and check-in](docs/images/appointments.png)
+<img width="813" height="470" alt="image" src="https://github.com/user-attachments/assets/00d3fb4d-7435-46c5-92ee-78050382af78" />
+
 
 ### Waiting room
 
