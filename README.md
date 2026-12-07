@@ -690,7 +690,7 @@ There are no automated tests in this branch yet. Current manual options:
 
 ## 15. How SmartCare Differs from Typical Hospital Management Systems
 
-Well-known open-source systems such as OpenMRS, OpenEMR and Bahmni are powerful, but they are large, take specialist effort to install and customise, and are often built around a clinic or national programme rather than a single hospital's day-to-day flow. The comparison below shows the design choices SmartCare makes. *Team note: edit this table so it reflects the systems your team actually studied.*
+Well-known open-source systems such as OpenMRS, OpenEMR and Bahmni are powerful, but they are large, take specialist effort to install and customise, and are often built around a clinic or national programme rather than a single hospital's day-to-day flow. The comparison below shows the design choices SmartCare makes. 
 
 | Common gap in typical systems | SmartCare approach | Status |
 | :--- | :--- | :--- |
